@@ -1063,8 +1063,14 @@ function create(canvas){
     const p=W.flag.geometry.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i);p.setZ(i,Math.sin(x*2.2-t*5)*.12*(x+1))}p.needsUpdate=true;
     W.rings.forEach((r,i)=>{r.material.opacity=.35+Math.sin(t*3)*.2;r.scale.setScalar(1+Math.sin(t*3)*.08)});
   };
+  let normalPR=0;
+  W.filmSize=function(w,h){if(!normalPR)normalPR=R.getPixelRatio();R.setPixelRatio(1);sizeTo(w,h)};   // render at an exact size, off screen, for a clip
   W.resize=function(){
-    const w=window.innerWidth,h=window.innerHeight;R.setSize(w,h,false);canvas.style.width=w+"px";canvas.style.height=h+"px";cam.aspect=w/h;cam.updateProjectionMatrix();
+    if(window.Clips&&Clips.filming)return;if(normalPR){R.setPixelRatio(normalPR);normalPR=0}
+    const w=window.innerWidth,h=window.innerHeight;canvas.style.width=w+"px";canvas.style.height=h+"px";sizeTo(w,h);
+  };
+  const sizeTo=function(w,h){
+    R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
     if(post.on){const pr=R.getPixelRatio(),pw=Math.floor(w*pr),ph=Math.floor(h*pr);post.main.setSize(pw,ph);post.a.setSize(pw>>1,ph>>1);post.b.setSize(pw>>1,ph>>1);post.comp.uniforms.res.value.set(pw,ph)}
   };
   W.setTime(0);W.setOpen(false);W.setBoard("BARGAIN BOB'S",["Open the lot to start."],"");

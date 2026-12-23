@@ -187,6 +187,7 @@ K.animate=function(g,moving,t,armsUp,talk){
 // Spring bones (hair, skirts, ribbons) and expressions need a per-frame update.
 const E=new THREE.Euler(),Q=new THREE.Quaternion();
 const HP=new THREE.Vector3(),AX=new THREE.Vector3(),GQ=new THREE.Quaternion(),PQ=new THREE.Quaternion(),QW=new THREE.Quaternion(),QL=new THREE.Quaternion();
+K.revive=g=>{if(g.userData.vrm)live.add(g)};   // a character that left the scene and came back
 K.update=function(dt){dt=Math.min(dt,.05);live.forEach(g=>{if(!g.parent){live.delete(g);return}const u=g.userData,v=u.vrm;if(!v)return;
   v.update(dt);
   if(u.bust&&u.bust.length&&dt>0){const w=u.sway,h=v.humanoid.getRawBoneNode("chest")||v.humanoid.getRawBoneNode("hips");h.getWorldPosition(HP);

@@ -35,7 +35,9 @@ K.usable=()=>K.on&&K.ready&&!K.failed&&!K.slow;
 K.status=()=>!K.on?"off":K.failed?`couldn't load (${K.err||"unknown error"})`:K.slow?"too slow on this computer, using standard voices":K.ready?"ready":
   K.loading?(K.progress?`downloading ${Math.round(K.progress*100)}%`:`downloading ${Math.round(K.mb||0)} MB of ~90`)+" (first time only)":"waiting";
 
-function ctx(){if(!K.ac)K.ac=new (window.AudioContext||window.webkitAudioContext)();if(K.ac.state==="suspended")K.ac.resume();return K.ac}
+// Generate a line without playing it (the deal replay needs to know how long each one is).
+K.render=async(text,voice,speed)=>{const a=await K.tts.generate(text,{voice,speed:speed||1}),b=ctx().createBuffer(1,a.audio.length,a.sampling_rate);b.copyToChannel(a.audio,0);return b};
+function ctx(){if(!K.ac)K.ac=window.Sfx&&Sfx.init&&Sfx.init()||new (window.AudioContext||window.webkitAudioContext)();if(K.ac.state==="suspended")K.ac.resume();return K.ac}
 K.stop=function(){K.seq++;K.chain=Promise.resolve();if(K.src){try{K.src.stop()}catch(e){}K.src=null}};
 // Speak text in a Kokoro voice. Returns a handle whose onend fires when the line finishes.
 K.say=function(text,voice,speed,queue){

@@ -91,6 +91,13 @@ body.talking #tip,body.talking #feed{display:none!important}
 .talk input[type=text]{width:72%}
 @media (max-width:640px){#tip{display:none!important}#hudTop{font-size:12px}}
 .reviews{display:grid;gap:8px;margin:8px 0;text-align:left}.rev{background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}.rev .st{color:#ffc93a;letter-spacing:1px}
+/* deal of the day: the replay, and the video it makes */
+.dod{margin:12px 0;border-color:var(--acc)}
+#film{position:fixed;inset:0;z-index:12;display:none;align-items:center;justify-content:center;gap:24px;background:#07090c;padding:max(12px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
+#film.on{display:flex}
+#filmcv,#filmvid{height:min(calc(100vh - 24px),1280px);aspect-ratio:9/16;border-radius:14px;background:#000;box-shadow:0 0 60px #000}#filmvid{display:none}
+#filmside{width:240px}#filmmsg{color:var(--dim);margin-bottom:8px;min-height:1.4em}#filmbtns button{display:block;width:100%;margin:8px 0}
+@media (max-aspect-ratio:1/1){#film{flex-direction:column;gap:10px}#filmcv,#filmvid{height:min(calc(100vh - 210px),1280px);max-width:92vw}#filmside{width:min(340px,90vw);text-align:center}}
 /* deal panel: what the customer is thinking, at a glance */
 #deal{position:fixed;top:192px;right:max(12px,env(safe-area-inset-right));width:300px;z-index:6;display:none;pointer-events:none;background:linear-gradient(180deg,#0d1218ee,#080b10f4);border:1px solid #ffffff22;border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px #0009;font-size:14px;color:var(--txt)}
 #deal.on{display:block}
@@ -127,24 +134,26 @@ body.talking #subs{left:16px;right:336px;width:auto;transform:none;margin:0 auto
 <div id="pc"></div>
 <div id="pause"><div id="pausetxt"></div></div>
 <div id="talk"></div>
+<div id="film"><canvas id="filmcv"></canvas><video id="filmvid" controls playsinline></video><div id="filmside"><div id="filmmsg"></div><div id="filmend"><h2>That's a wrap</h2><div id="filmbtns"></div></div><button class="b" id="filmskip" onclick="Clips.close()">Skip</button></div></div>
 <script src="lib/three.min.js"></script>
 <!-- ES modules (the VRoid/VRM loader) import "three" through a shim that hands them the same THREE as the game -->
 <script type="importmap">{"imports":{"three":"./js/three-shim.js"}}</script>
-<script type="module" src="js/vrm.js?v=20261223-1"></script>
-<script src="js/data.js?v=20261223-1"></script>
-<script src="js/audio.js?v=20261223-1"></script>
-<script src="js/ach.js?v=20261223-1"></script>
-<script src="js/ai.js?v=20261223-1"></script>
-<script src="js/whisper.js?v=20261223-1"></script>
-<script src="js/voices.js?v=20261223-1"></script>
-<script src="js/lines.js?v=20261223-1"></script>
-<script src="js/parse.js?v=20261223-1"></script>
-<script src="js/talk.js?v=20261223-1"></script>
-<script src="js/miguel.js?v=20261223-1"></script>
-<script src="js/world.js?v=20261223-1"></script>
-<script src="js/pc.js?v=20261223-1"></script>
-<script src="js/game.js?v=20261223-1"></script>
-<script src="js/touch.js?v=20261223-1"></script>
+<script type="module" src="js/vrm.js?v=20261223-2"></script>
+<script src="js/data.js?v=20261223-2"></script>
+<script src="js/audio.js?v=20261223-2"></script>
+<script src="js/ach.js?v=20261223-2"></script>
+<script src="js/ai.js?v=20261223-2"></script>
+<script src="js/whisper.js?v=20261223-2"></script>
+<script src="js/voices.js?v=20261223-2"></script>
+<script src="js/lines.js?v=20261223-2"></script>
+<script src="js/parse.js?v=20261223-2"></script>
+<script src="js/talk.js?v=20261223-2"></script>
+<script src="js/clips.js?v=20261223-2"></script>
+<script src="js/miguel.js?v=20261223-2"></script>
+<script src="js/world.js?v=20261223-2"></script>
+<script src="js/pc.js?v=20261223-2"></script>
+<script src="js/game.js?v=20261223-2"></script>
+<script src="js/touch.js?v=20261223-2"></script>
 <script>window.addEventListener("load",function(){Game.boot()});</script>
 </body>
 </html>

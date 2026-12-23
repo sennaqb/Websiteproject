@@ -1276,6 +1276,7 @@ function endShift(){
    <table class=sum><tr><th>Crew</th><th>Deals</th><th>Net gross</th></tr>${rows}<tr><td>You</td><td>${st.mgr}</td><td>${$f(st.mgrGross)}</td></tr></table>
    <p>Front gross <b>${$f(front)}</b> · back-end <b>${$f(back)}</b> · commissions paid <b>${$f(st.comm)}</b></p>
    <p style="font-size:20px">Net gross today: <b class="${gross>=0?"good":"bad"}">${$f(gross)}</b></p>
+   ${window.Clips?Clips.card():""}
    <h3>Tonight's online reviews</h3><div class=reviews id=reviews><div class=dim>Loading reviews…</div></div>
    <button class=go onclick="Game.finish()">Count the money ▸</button>`);
   if(gross>0)Sfx.cash();
@@ -1428,6 +1429,7 @@ function loop(){
   requestAnimationFrame(loop);
   const now=performance.now();let dt=Math.min(.05,(now-last)/1000);last=now;
   if(G.phase==="title"){G.anim+=dt;W.update(dt,G.anim);draw();return}
+  if(window.Clips&&Clips.filming){Clips.frame();return}
   const paused=overlayOpen();
   if(!paused)step(dt);else{G.anim+=dt;W.update(dt,G.anim)}
   fx(dt);
