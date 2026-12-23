@@ -31,6 +31,9 @@ function noise(d,vol,freq,delay){
   s.connect(f);f.connect(g);g.connect(master);s.start(t);
 }
 A.init=ac;
+// A copy of everything the game plays, for recording a clip.
+A.tap=()=>{const c=ac();if(!c||!c.createMediaStreamDestination)return null;const d=c.createMediaStreamDestination();master.connect(d);return d};
+A.untap=d=>{try{master.disconnect(d)}catch(e){}};
 A.chime=()=>{tone(784,.5,"sine",.18);tone(1046,.7,"sine",.16,.22)};          // customer walks in
 A.alert=()=>{tone(880,.12,"square",.1);tone(660,.2,"square",.1,.14)};          // T.O.!
 A.cash=()=>{tone(1568,.1,"triangle",.2);tone(2093,.4,"triangle",.2,.09);noise(.08,.1,6000,.02)};

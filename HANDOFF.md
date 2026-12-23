@@ -131,3 +131,9 @@ First-person 3D used-car dealership game ("Bargain Bob's Auto Mart"). You play M
 - Goal $55k -> $100k, quota 10k +3k a week. Bot careers: good player wins around day 20-22, hands-off gets fired day 14. After winning you can keep playing (`S.won`). Fired/bankrupt clears the save.
 - Showroom relit and painted (ceiling glow, two warm lights, cream walls with dado and stripes), readable sales board, film grain no longer crawls in shadows, title screen has cars on the lot.
 - Losing window focus releases held keys (Miguel used to keep walking).
+
+## Deal of the Day clips (Dec 23)
+- `js/clips.js`: close-of-business card (`Clips.card`) replays a deal as a 9:16 film and records it (MediaRecorder on `#filmcv`, MP4 where supported, else WebM). `Clips.capture` runs in `logTalk`; `Clips.score` picks the best deal; `cut()` keeps about 7-9 lines.
+- `Clips.frame` takes over the main loop while `Clips.filming`; `stage`/`strike` move the actors in and put everything back. `W.filmSize(720,1280)` renders at clip size.
+- Audio: Kokoro lines are generated first (`Voices.render`) so captions match; without Kokoro everyone mumbles (browser voices can't be recorded). The player's mic is never recorded. `Sfx.tap()` copies game sound into the recording.
+- The private artifact can show the replay but can't download it; saving works on the public site.

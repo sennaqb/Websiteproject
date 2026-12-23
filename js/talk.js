@@ -21,7 +21,7 @@ const TALK_LOG=[];
 function logTalk(){
   const u=S.cust.find(x=>x.id==T.uid);if(!u)return;
   const out=T.gunned?"bought at gunpoint":T.sold?"bought":u.polite?"was sent home politely":T.over?"walked out angry":"left mid-deal";
-  TALK_LOG.push({name:u.name,tag:persona(u).tag,who:persona(u).who,car:label(T.car),out,price:T.sold||0,cried:T.cried,wife:T.wifeDone,
+  TALK_LOG.push({name:u.name,tag:persona(u).tag,who:persona(u).who,car:label(T.car),out,price:T.sold||0,cried:T.cried,wife:T.wifeDone,clip:window.Clips&&T.inWorld&&window.G3&&G3.state.talk?Clips.capture(T,u,G3.state.talk.c.mesh):null,
     said:T.lines.slice(-4).map(l=>(l.who==="p"?"Miguel: ":u.name+": ")+l.text).join(" / ").slice(0,400)});
 }
 function closeTalk(){
@@ -66,7 +66,7 @@ function mimeify(text,m){
 function show(text){
   {const cu=S.cust.find(x=>x.id==T.uid);if(cu&&persona(cu).silent){T.forceMood=T.forceMood||mood(text);text=mimeify(text,T.forceMood);T.silentLine=true}else T.silentLine=false}
   if(T.over&&T.inWorld&&!T.closing){const uid=T.uid;T.closing=setTimeout(()=>{if(T&&T.uid===uid)closeTalk()},6000)}
-  T.mood=mood(text);T.lines.push({who:"c",text});renderTalk();speak(text);if(window.G3&&G3.speaking)G3.speaking(Math.min(6,1+text.length/14),T.mood)}
+  T.mood=mood(text);T.lines.push({who:"c",text,mood:T.mood,ask:T.lastAsk||T.car.price,off:T.agreed||T.counter});renderTalk();speak(text);if(window.G3&&G3.speaking)G3.speaking(Math.min(6,1+text.length/14),T.mood)}
 // Pick the customer's eyebrows from the engine's state, with the line itself as a tiebreaker.
 function mood(text){
   if(T.forceMood){const m=T.forceMood;T.forceMood=null;return m}
