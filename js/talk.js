@@ -4,25 +4,6 @@
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let T=null,rec=null;
 const esc=s=>String(s).replace(/[&<>]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[m]));
-const W={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
-function wordsToNum(t){
-  let total=0,cur=0,found=false;
-  for(const w of t.replace(/-/g," ").split(/\s+/)){
-    if(w in W){cur+=W[w];found=true}
-    else if(w=="hundred"){cur=(cur||1)*100;found=true}
-    else if(w=="thousand"||w=="grand"){total+=(cur||1)*1000;cur=0;found=true}
-    else if(w=="a"||w=="and"){}
-    else if(found){if(total+cur>=500)break;total=0;cur=0;found=false}
-  }
-  return total+cur;
-}
-function parseMoney(t){
-  t=t.toLowerCase().replace(/,/g,"");
-  let m=t.match(/(\d+(?:\.\d+)?)\s*(k|thousand|grand)\b/);if(m)return Math.round(m[1]*1000);
-  m=t.match(/(\d{3,6})(?:\.\d+)?/);if(m)return +m[1];
-  const n=wordsToNum(t);return n>=500?n:0;
-}
-
 // ---------- open / close ----------
 function openTalk(uid,opts={}){
   if(window.Sfx&&Sfx.duck)Sfx.duck(true);
@@ -164,14 +145,16 @@ function handleSay(s){
   T.lines.push({who:"p",text:s});T.err="";T.lastSaid=s;
   if(window.G3&&G3.on()&&!T.inWorld)G3.elapse(7);
   const uid=T.uid;
-  if(window.AI&&AI.on()){
+  const own=parseSay(s,T);
+  // Plain sales talk is understood on the spot, so the AI only has to voice the answer: half the wait.
+  if(window.AI&&AI.on()&&!parseSure(own,s)){
     T.busy=true;renderTalk();
     AI.classify({T,u:S.cust.find(x=>x.id==uid),said:s}).then(ints=>{
-      if(!T||T.uid!==uid)return;T.busy=false;runAll(ints&&ints.length?ints:[rulesParse(s)]);
-    }).catch(()=>{if(!T||T.uid!==uid)return;T.busy=false;runAll([rulesParse(s)])});
+      if(!T||T.uid!==uid)return;T.busy=false;runAll(ints&&ints.length?ints:own);
+    }).catch(()=>{if(!T||T.uid!==uid)return;T.busy=false;runAll(own)});
     return;
   }
-  runAll([rulesParse(s)]);
+  runAll(own);
 }
 function runAll(ints){
   const u=S.cust.find(x=>x.id==T.uid);
@@ -195,41 +178,7 @@ function gunDeal(){
   flush();
 }
 
-// Built-in understanding of what the manager said.
-function rulesParse(s){
-  const t=s.toLowerCase();
-  if(/nice day|thanks for (coming|stopping|your time)|take care|good luck|wish you|no hard feelings|not going to work|can't make that work|shake your hand|appreciate you coming/.test(t))return{type:"release"};
-  for(const k in ADDONS)if(ADDONS[k].re.test(t))return{type:"addon",which:k};
-  const price=parseMoney(t);
-  if(!T.agreed&&!price){
-    if(/test ?drive|take (it|her|this) (out|for a (spin|drive|ride))|go for a (spin|ride|drive)|drive it|get behind the wheel|grab the keys/.test(t))return{type:"testdrive"};
-    if(/trade[- ]?in|trading (in|it)|your trade|trade (it|your|that)|what are you driving now|current car/.test(t))return{type:"trade"};
-    if(/carfax|history report|owners?|one owner|service records|clean title|salvage|title/.test(t))return{type:"history"};
-    if(/budget|how much (do|are|were|can) you|what (number|price) (works|were you|are you|do you|can you)|what would it take|where do you need to be|what can you (afford|do)|price range|ballpark/.test(t))return{type:"budget"};
-  }
-  if(T.agreed){
-    if(price)return{type:"offer",price};
-    if(/\b(done|that's all|that is all|finalize|sign|paperwork|close|deal|sold|shake|agreed|ok|okay|yes|sure|fine)\b/.test(t))return{type:"finalize"};
-    return{type:"unclear"};
-  }
-  const feats=Object.keys(FEATS).filter(k=>FEATS[k].re.test(t));
-  if(feats.length)return{type:"sizzle",which:feats};
-  if(/what (are you|do you|you) (looking for|need|want)|what's important|what matters|what brings you|tell me about (yourself|you)|what do you use|what will you use|how will you use|what are you driving|your current car|what happened to your|priorit|what are you after|what kind of car/.test(t))return{type:"needs"};
-  for(const k in HOT)if(HOT[k].re.test(t))return{type:"hot",which:k};
-  if(/looking for|tell me about|what do you need|what brings|family|commute|kids|nice to meet|welcome|congrat|how are you|how's it going|how you doing|how's your|your day|weather|sunny|hot today|cold today|what do you do|for work|your job|where are you from|where you from|love your|like your|nice (shirt|hat|shoes|jacket|glasses)|you look|weekend|hobby|sports|football|basketball|baseball|soccer|hockey|fishing|golf|game last night|your team|your eyes|pets?|dog|cat|wife|husband|girlfriend|boyfriend|thank you for coming|appreciate you|good to see/.test(t))return{type:"rapport"};
-  if(/low mile|few miles|low-mile/.test(t))return{type:"pitch_miles"};
-  if(/(great|excellent|good|clean) (shape|condition)|reconditioned|serviced|inspected|new tires|detailed|spotless/.test(t))return{type:"pitch_cond"};
-  if(/another buyer|someone else|other customer|last one|going fast|popular|in demand|other offers/.test(t))return{type:"urgency"};
-  if(/\bmiles?\b|mileage/.test(t))return{type:"ask",topic:"miles"};
-  if(/year|model/.test(t))return{type:"ask",topic:"year"};
-  if(/condition|shape|accident/.test(t))return{type:"ask",topic:"condition"};
-  if(/\b(middle|halfway|split)\b/.test(t))return{type:"middle"};
-  if(price)return{type:"offer",price};
-  if(/\b(deal|sold|take it|shake|yes|yeah|sure|okay|ok|fine|agreed)\b/.test(t))return{type:"accept"};
-  if(/\b(no|nope|can't|cannot|final|firm|not)\b/.test(t))return{type:"refuse"};
-  if(/\b(hi|hello|hey|morning|afternoon)\b/.test(t))return{type:"greet"};
-  return{type:/\?\s*$|^(what|why|how|who|where|when|do|does|did|is|are|can|could|would|will|have|has)\b/.test(t)?"question":"unclear",text:s};
-}
+// Built-in understanding of what the manager said lives in parse.js (parseSay).
 // When the customer doesn't follow, they at least react to what Miguel actually said (instead of "say a number").
 const STOP=new Set("a an the i i'm im you you're your yours me my mine we our us it it's its is are was were be been am do does did to of in on at for with and or but so if then that this these those there here what why how who where when which can could would will should have has had just really very like okay ok um uh well yeah yes no not get got go going gonna wanna kinda about from up out as by man dude bro buddy sir maam ma'am".split(" "));
 function topicOf(s){
@@ -287,7 +236,7 @@ function runIntent(u,I){
       return say(line(u,"hotYes"));
     }
     case"rapport":T.warm++;
-      if(T.rapport<3&&bump(u,.015*f,"r"+T.rapport)){T.rapport++;T.event="good";return say(Math.random()<.4?RAPPORT[u.type][T.rapport%2]:line(u,"rapport"))}
+      if(T.rapport<3&&bump(u,.015*f,"r"+T.rapport)){T.rapport++;T.event="good";const a=smallTalk(T.lastSaid);if(a)return say(a);return say(Math.random()<.4?RAPPORT[u.type][T.rapport%2]:line(u,"rapport"))}
       return say(line(u,"numbers"));
     case"pitch_miles":
       if(c.miles<70000){bump(u,.02*f,"miles");return say(line(u,"milesYes"))}
@@ -419,7 +368,7 @@ function pitch(u,k){
   say(line(u,T.declines>=2?"enough":"addonNo"));
 }
 function finalize(u){
-  const i=S.inv.findIndex(c=>c.id==u.car);if(i<0)return;
+  u.car=T.car.id;const i=S.inv.findIndex(c=>c.id==u.car);if(i<0)return;
   const c=S.inv[i],p=T.agreed;
   if(T.financed&&!T.addons.includes("finance"))T.addons.push("finance");
   const ad=T.addons.map(k=>ADDONS[k]);
@@ -508,6 +457,42 @@ function renderDeal(u,c,best,back,dbt){
    <div class=chips>${(c.feats||[]).map(k=>`<span class="chip${T.pitched[k]?" on":""}${T.knowNeed&&FEATS[k].hot===u.hot?" hot":""}">${T.pitched[k]?"✔ ":""}${esc(FEATS[k].n)}</span>`).join("")}</div>
    <div class=tipline>${T.knowNeed?`❤️ Cares about <b>${esc(hot.n)}</b>${T.hotHit?" ✔":""}<br>`:""}👉 ${esc(tips[0])}</div>`;
 }
+// Ask a real question, get an answer to that question.
+const SMALL=[
+  [/what do you do|for work|your job/,["I test mattresses. Professionally. It's harder than it sounds.","I work nights at the bowling alley. I'm the guy who sprays the shoes.","I'm in sales too, actually. Scented candles. It's cutthroat.","I drive a school bus. That's why nothing on this lot scares me."]],
+  [/coffee|water|soda|drink|thirsty/,["Is it free? Then yes. Two sugars. Three.","I saw that machine. I'll pass. But thank you.","Sure. If it kills me, the deal's off."]],
+  [/where (are )?you from|you from around/,["Two towns over. The bus let me off early. I think on purpose.","Around the corner. I can see your tube man from my bedroom.","Originally? Ohio. We don't talk about it."]],
+  [/weekend|plans/,["My sister's getting married again. Same guy. I need a car to get there.","Yard work. Unless I have a car. Then, freedom.","Big plans. Couch. Nachos. Maybe a second couch."]],
+  [/your day|how are you|how's it going|how you doing/,["Honestly? Better since somebody asked. The bus driver just grunted at me.","Long. I've been to three lots today and one of them was just a guy's yard.","Not bad. I found a dollar in your parking lot. I'm keeping it.","Hungry. But good. Thanks for asking."]],
+  [/family|kids?|wife|husband|sister|brother|mom|dad/,["They're good. Loud. All of them, all the time. Thanks for asking.","My family told me not to come here. So, you know. No pressure."]],
+  [/outfit|shirt|hat|shoes|jacket|glasses|hair|style|look (good|great|nice|sharp)/,["This old thing? It was four dollars. I feel like four million.","Thank you! Finally, a man with taste. Did you see your own posters, though?"]],
+  [/weather|rain|sunny|hot out/,["It's fine out there. It's in here that worries me.","My knee said rain. My knee's never wrong."]],
+  [/game|football|basketball|baseball|soccer|team/,["Don't get me started on that ref. I will never financially recover.","I only watch for the snacks. But go team."]]];
+function smallTalk(said){const t=String(said||"").toLowerCase(),r=SMALL.find(x=>x[0].test(t));if(!r)return null;
+  const seen=T.small||(T.small=new Set()),f=r[1].filter(x=>!seen.has(x));if(!f.length)return null;const v=pick(f);seen.add(v);return v}
+// Three things worth saying right now. Read one out loud, or press its number. Your own words work just as well.
+const HOT_SAY={safety:"This one's really safe. The brakes are solid.",mpg:"It's great on gas.",looks:"You'll turn heads in this thing.",reliable:"It's reliable. It starts every time.",space:"There's plenty of room in here.",deal:"I'll make sure you get a great deal."};
+const WARM_SAY=["How's your day going so far?","Nice to meet you. What do you do for work?","Welcome! Can I get you a coffee?","Love the outfit. Where are you from?","Any big plans this weekend?"];
+function suggest(u){
+  const key=T.lines.length+"|"+T.busy;if(T.sugKey===key)return T.sug;
+  const c=T.car,out=[],r50=n=>Math.round(n/50)*50,$n=n=>"$"+n.toLocaleString();
+  if(T.wife){out.push("You two sound like a lovely couple.","It's a great car, I promise. How's the family?","Tell them I said hi, and congratulations.")}
+  else{
+    const feat=(c.feats||[]).filter(k=>!T.pitched[k]).sort((a,b)=>(FEATS[b].hot===u.hot)-(FEATS[a].hot===u.hot))[0];
+    if(T.counter&&T.counter<c.cost&&T.rounds>=2)out.push("I think we're too far apart. Have a nice day.");
+    if(T.warm<1)out.push(WARM_SAY[(u.id+T.lines.length)%WARM_SAY.length]);
+    if(!T.knowNeed)out.push("What are you looking for in a car?");
+    else if(!T.hotHit)out.push(HOT_SAY[u.hot]||HOT_SAY.deal);
+    if(feat)out.push(`It's got ${/s$/.test(FEATS[feat].n)&&feat!=="records"?"":/^(one|full|great|brand|ice|heated|leather|Blue|chrome)/.test(FEATS[feat].n)?"":"a "}${FEATS[feat].n}.`);
+    if(T.warm>=1){
+      if(T.counter&&T.counter>=c.cost&&(T.lastAsk||c.price)-T.counter<=Math.max(100,c.price*.06))out.push("You've got a deal.");
+      else out.push(!T.lastAsk?`I can do ${$n(c.price)}.`:T.counter?`Let's meet at ${$n(Math.max(T.counter,r50((T.lastAsk+T.counter)/2)))}.`:`I can come down to ${$n(r50(T.lastAsk*.95))}.`);
+    }
+    if(out.length<3&&T.rapport<3)out.push(WARM_SAY[(u.id+T.lines.length+2)%WARM_SAY.length]);
+  }
+  T.sugKey=key;return T.sug=out.slice(0,3);
+}
+function saySuggest(i){if(!T||T.over||T.busy||T.agreed&&!T.wife)return;const u=S.cust.find(x=>x.id==T.uid),l=suggest(u)[i];if(l)handleSay(l)}
 function renderSubs(){
   const u=S.cust.find(x=>x.id==T.uid),c=T.car,box=$("subs"),old=($("tin")||{}).value||"";
   const rev=T.lines.slice().reverse(),lastC=rev.find(l=>l.who==="c"),lastP=rev.find(l=>l.who==="p");
@@ -525,7 +510,7 @@ function renderSubs(){
   ${status?`<div class=substatus>${status}</div>`:""}${T.err?`<div class="substatus bad">${esc(T.err)}</div>`:""}
   ${T.summary?`<div class=subsum>${T.summary}</div>`:""}
   ${T.typing?`<div><input id=tin type=text autocomplete=off placeholder="Say something… Enter to send, Esc to cancel" onkeydown="event.stopPropagation();if(event.key==='Enter')typeSend();else if(event.key==='Escape')typeStop()"></div>`:""}
-  ${T.over?"":`<div class=subkeys>${SR?"<b>Hold V</b> (or tap) to talk · ":""}<b>T</b> type · ${T.agreed?"<b>1</b> warranty · <b>2</b> GAP · <b>3</b> accessories · <b>4</b> financing · <b>F</b> sign":"<b>4</b> offer financing"} · walk away to leave${T.cried?"":" · <b>X</b> cry"}${S.guns>0?` · <b>G</b> "I have a gun" (${S.guns} left)`:""}${SR?` · <b>H</b> hands-free ${T.hands?"on":"off"}`:""}</div>`}`;
+  ${T.over?"":`${T.agreed&&!T.wife?"":`<div class=sugs>${suggest(u).map((l,i)=>`<span class=sug onclick="saySuggest(${i})"><b>${i+1}</b> “${esc(l)}”</span>`).join("")}</div>`}<div class=subkeys><b>Hold V</b> (or tap) to talk · <b>T</b> type · ${T.agreed?"<b>1</b> warranty · <b>2</b> GAP · <b>3</b> accessories · <b>4</b> financing · <b>F</b> sign":"<b>4</b> offer financing"} · walk away to leave${T.cried?"":" · <b>X</b> cry"}${S.guns>0?` · <b>G</b> "I have a gun" (${S.guns} left)`:""}${SR?` · <b>H</b> hands-free ${T.hands?"on":"off"}`:""}</div>`}`;
   if(T.typing){const ti=$("tin");if(ti){ti.value=old;if(document.activeElement!==ti)ti.focus()}}
 }
 // V to talk. Hold it while you speak, or tap it once to start and tap again to send.

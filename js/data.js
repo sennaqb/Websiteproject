@@ -1,6 +1,6 @@
 "use strict";
 // Core data, economy and state for Bargain Bob's Auto Mart.
-const GOAL=55000, SAVE="bargainBobsV2";
+const GOAL=100000, SAVE="bargainBobsV2";
 const $=id=>document.getElementById(id);
 const rnd=(a,b)=>a+Math.random()*(b-a), ri=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[ri(0,a.length-1)];
 const $f=n=>(n<0?"-$":"$")+Math.abs(Math.round(n)).toLocaleString();
@@ -122,7 +122,7 @@ const FEATS={
   rims:{n:"chrome rims",re:/\brims\b|chrome|custom wheels/,hot:"looks"},
   title:{n:"clean title",re:/clean title|clean car ?fax|no accidents|car ?fax/,hot:"deal"},
   ac:{n:"ice-cold AC",re:/cold a\.?c|ice cold|air condition|a\/c|the ac (works|blows)/},
-  economy:{n:"great gas mileage",re:/good on gas|four cylinder|4 cylinder|gas saver|sips gas|great mileage on gas/,hot:"mpg",body:["sedan","coupe"]}
+  economy:{n:"great gas mileage",re:/good on gas|great gas mileage|four cylinder|4 cylinder|gas saver|sips gas|great mileage on gas/,hot:"mpg",body:["sedan","coupe"]}
 };
 function giveFeats(c){
   if(c.feats)return c;
@@ -153,7 +153,7 @@ const MAX_CREW=6;
 
 let S;
 const wageOf=c=>Math.round(30+c.skill*100);
-const quota=wk=>wk<=2?10000+2500*(wk-1):12500+1500*(wk-2);   // gentler from week 3: 14k, 15.5k, 17k…
+const quota=wk=>10000+3000*(wk-1);   // 10k, 13k, 16k, 19k…
 const weekOf=d=>Math.ceil(d/7);
 
 function logMsg(m){S.log.unshift("Day "+S.day+": "+m);S.log=S.log.slice(0,60)}
@@ -278,7 +278,7 @@ function openDay(){
     const imp=pick(PERSONAS.filter(p=>p.imp&&!p.silent)).id;
     [["grandma"],[imp],["influencer"],["normal",{bomb:true,budget:8500,body:"any"}],["mom",{kids:true,budget:7000,body:"any"}],["hungry"]].forEach(([p,x],i)=>{if(S.cust[i])Object.assign(S.cust[i],{persona:p},x||{})});
   }
-  if(wk>=2&&S.cust.length>3)S.cust[ri(2,S.cust.length-2)].persona="secret";
+  if(wk>=2&&S.cust.length>3){const u=S.cust[ri(2,Math.max(2,Math.floor(S.cust.length*.7)))];u.persona="secret";u.body="any";u.budget=Math.max(u.budget,6000)}   // always able to buy: a docked bonus should be your fault
   if(wk>=3&&Math.random()<.5&&S.cust.length>5)S.cust[ri(3,S.cust.length-2)].persona="spy";
   S.cust.forEach(richer);
   matchCustomers();
@@ -291,20 +291,24 @@ function addWalkIns(n,per){const ev=S.event||EVENTS[0],out=[];
   for(let i=0;i<n;i++){const u={id:S.cust.length,name:pick(NAMES),body:"any",budget:Math.round(rnd(2500,9000)*ev.bud/100)*100,type:pick(["fan","budget","rusher","tirekicker"]),
     need:pick(NEEDS),persona:per||pickPersona(),hot:pick(Object.keys(HOT)),married:Math.random()<.5,done:false,msg:""};richer(u);S.cust.push(u);out.push(u)}
   matchCustomers();return out}
+// Pair every waiting customer with a car. Once they've got one they stick with it until it sells;
+// new pairings spread out over the lot, and lean toward cars with the feature they secretly care about.
 function matchCustomers(){
+  const taken={};S.cust.forEach(u=>{if(!u.done&&u.car)taken[u.car]=(taken[u.car]||0)+1});
   S.cust.forEach(u=>{
-    if(u.done)return;
-    const opts=S.inv.filter(c=>(u.body=="any"||c.body==u.body)&&c.price<=u.budget*1.1);
+    if(u.done||u.car&&u.carFor===u.car&&S.inv.some(c=>c.id===u.car))return;
+    if(!S.inv.length){u.car=null;u.done=true;u.msg="Nothing on the lot fits.";return}
+    const sane=S.inv.filter(c=>c.price<=marketValue(c)*1.8),can=c=>c.price<=u.budget*1.1;
+    if(!sane.length){u.car=null;u.done=true;u.msg=`Laughed at the price of ${label(pick(S.inv))}.`;return}
+    let opts=sane.filter(c=>(u.body=="any"||c.body==u.body)&&can(c));
+    if(!opts.length&&Math.random()<.75)opts=sane.filter(can);                  // wanted a truck, will settle for a Buick
+    if(!opts.length&&Math.random()<.6){const c=sane.slice().sort((a,b)=>a.price-b.price)[0];u.budget=Math.max(u.budget,Math.ceil(c.price/100)*100);opts=[c]}
     if(!opts.length){u.car=null;u.done=true;u.msg="Nothing on the lot fits.";return}
-    opts.sort((a,b)=>a.price/marketValue(a)-b.price/marketValue(b));
-    u.car=opts[0].id;
-    const mv=marketValue(opts[0]);
-    if(opts[0].price>mv*1.8){u.done=true;u.car=null;u.msg=`Laughed at the price of ${label(opts[0])}.`;return}
-    if(u.reserve===undefined||u.carFor!==u.car){
-      u.carFor=u.car;
-      u.reserve=Math.round(Math.min(u.budget*1.05,mv*TYPES[u.type].mult*(1+S.rep/600)*rnd(.97,1.03))/50)*50;
-      u.offer=Math.round(u.reserve*.7/50)*50;
-    }
+    const score=c=>(taken[c.id]||0)*3-((c.feats||[]).some(k=>FEATS[k].hot===u.hot)?1.2:0)+Math.random();
+    const car=opts.map(c=>[score(c),c]).sort((a,b)=>a[0]-b[0])[0][1],mv=marketValue(car);
+    u.car=u.carFor=car.id;taken[car.id]=(taken[car.id]||0)+1;
+    u.reserve=Math.round(Math.min(u.budget*1.05,mv*TYPES[u.type].mult*(1+S.rep/600)*rnd(.97,1.03))/50)*50;
+    u.offer=Math.round(u.reserve*.7/50)*50;
   });
 }
 function finishSale(u,c,i,p,ad=[]){
@@ -349,9 +353,9 @@ function closeDay(){
   let end=null;
   if(S.day>=22&&S.strikes<2&&window.ach)ach("week4");
   if(S.strikes>=2)end="fired";
-  else if(netWorth()>=GOAL)end="win";
+  else if(netWorth()>=GOAL&&!S.won){end="win";S.won=true}   // you can keep playing after this
   else if(S.cash<-1500)end="broke";
   if(end==="win"&&window.ach)ach("win");
-  save();
+  if(end==="fired"||end==="broke")try{localStorage.removeItem(SAVE)}catch(e){}else save();   // no "Continue" from a career that's over
   return {fees,rent,wages,review,end,weekEnd,awards:weekEnd?S.awards:null};
 }

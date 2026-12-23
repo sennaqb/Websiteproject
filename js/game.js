@@ -20,7 +20,7 @@ function say3(msg,col){G.feed.unshift({t:G.anim,msg,col:col||"#fff"});G.feed=G.f
 
 // ---------- title ----------
 function showTitle(){
-  G.phase="title";if(W)W.setTime(.9);document.body.classList.remove("playing");
+  G.phase="title";if(W){W.setTime(.9);titleCars()}document.body.classList.remove("playing");
   const ai=window.AI;
   const aiRow=ai.mode==="rules"
     ?`<div class=dim>AI customers: paste a <b>Gemini</b> key (free at aistudio.google.com/apikey) or an <b>Anthropic</b> key to have AI play the customers. It's stored only in this browser.<br><input id=apikey type=password placeholder="AQ.… / AIza… or sk-ant-…" style="width:70%"> <button class=b onclick="Game.saveKey()">Save key</button></div>`
@@ -123,6 +123,11 @@ function spawnCrew(){
     W.scene.add(m);
     G.sales.push({def:d,mesh:m,tag,path:[],speed:2.1,state:"idle",cust:null,home,ph:i,deals:0,gross:0});sitAtDesk(G.sales[G.sales.length-1]);
   });
+}
+// Something to look at behind the title: a stocked lot. Real inventory replaces it when a game starts.
+function titleCars(){
+  if(Object.keys(G.cars).length||S)return;
+  S={nextId:1,mech:0};for(let i=0;i<14;i++){const c=makeCar();c.price=askFor(c);const m=W.buildCar(c),p=W.slotPos(i);m.position.set(p.x,0,p.z);m.rotation.y=p.rot;W.scene.add(m);G.cars["t"+i]={mesh:m,slot:i}}S=undefined;
 }
 function clearCustomers(){G.cust.forEach(c=>{if(c.mesh)W.scene.remove(c.mesh)});G.cust=[];(G.kids||[]).forEach(k=>W.scene.remove(k.mesh));G.kids=[]}
 function setPlayerStart(){G.px=0;G.pz=-17;G.yaw=Math.PI;G.pitch=0}
@@ -427,6 +432,8 @@ function sim(dt){
       const car=carOf(c);
       if(!car||c.u.done){say3(`${c.u.name} left. The car's gone.`,"#bbb");finishLeave(c,false);return}
     }
+    if((c.state==="enter"||c.state==="browse")&&carSlot(c.u.car)>=0&&carSlot(c.u.car)!==c.slot){const p=c.mesh.position;c.slot=carSlot(c.u.car);c.path=routeToCar(p.x,p.z,c.slot,-1);c.state="enter";
+      if(c.sp){const q=c.sp.mesh.position;if(c.sp.state==="go")c.sp.path=routeToCar(q.x,q.z,c.slot,1)}return}
     switch(c.state){
       case"enter":if(arrived){c.state="browse";c.timer=0;{const sp=W.slotPos(c.slot);c.mesh.rotation.y=sp.z>sp.stand?0:Math.PI}
         const cm=G.cars[c.u.car];if(cm&&Math.random()<.12&&W.dropBumper(cm.mesh)){c.mesh.userData.mood="shocked";say3(`The front bumper just fell off in front of ${c.u.name}.`,"#fd8");Sfx.click()}}break;
@@ -1051,9 +1058,11 @@ function nearest(){
 }
 function takeover(c){
   const car=carOf(c);if(!car||G.talk)return;
+  G.turnT=.7;   // the camera turns to face them, unless you move the mouse first
   G.talk={c,prev:c.state,wasStuck:c.state==="stuck"};G.keys={};G.vx=G.vz=0;
   let frac=c.state==="stuck"?Math.max(.4,c.pat/c.patMax):1;if(G.coffee){G.coffee=false;frac=Math.min(1,frac+.25)}
   c.state="talk";if(c.to){c.mesh.remove(c.to);c.to=null}removeBar(c);
+  const mu=c.mesh.userData;if(mu.sit){const p=c.mesh.position;c.seat={x:p.x,z:p.z};mu.sit=false;c.standAt={x:p.x,z:-18.25}}   // they get up to talk to the boss
   const sp=c.sp,u=c.u;
   let crew=null;
   if(sp){sp.armsUp=false;if(!sp.mesh.userData.sit)sp.mesh.position.x+=1.1;   // the salesperson steps aside (or stays seated), with a word
@@ -1068,7 +1077,8 @@ function takeover(c){
 // called by talk.js when the panel closes
 function talkClosed(){
   const t=G.talk;if(!t)return;G.talk=null;
-  const c=t.c,u=c.u,over=u.done;
+  const c=t.c,u=c.u,over=u.done,seat=c.seat;c.standAt=c.seat=null;
+  if(seat&&!over){c.mesh.position.x=seat.x;c.mesh.position.z=seat.z;c.mesh.rotation.y=Math.PI;c.mesh.userData.sit=true}   // you left: they sit back down
   if(over&&/^Bought/.test(u.msg)){
     G.stats.mgr++;G.stats.mgrGross+=u.gross||0;recepCheer(true);tally("sold","Miguel (you)");
     claimCar(c);
@@ -1258,7 +1268,7 @@ function endShift(){
   W.setTime(1);
   const rows=G.sales.map(s=>`<tr><td>${esc(s.def.name)}</td><td>${s.deals}</td><td>${$f(s.gross)}</td></tr>`).join("");
   const deals=st.sp+st.mgr;
-  let spy="";S.cust.filter(u=>u.persona==="secret").forEach(u=>{const ok=/^Bought/.test(u.msg||""),amt=ok?300:250;S.cash+=ok?amt:-amt;
+  let spy="";S.cust.filter(u=>u.persona==="secret"&&G.cust.some(c=>c.u===u&&c.mesh)).forEach(u=>{const ok=/^Bought/.test(u.msg||""),amt=ok?300:250;S.cash+=ok?amt:-amt;
     spy+=`<p style="color:${ok?"#8dffa8":"#ff8a8a"}">🕵️ Bob's secret shopper (${esc(u.name)}) ${ok?`bought a car and gave you five stars. Bonus ${$f(amt)}.`:u.done?`walked out and filed a report. Bob docked you ${$f(amt)}.`:`never got helped. Bob docked you ${$f(amt)}.`}</p>`});
   showPause(`<h2>Close of business</h2>${spy}
    <p>Deals: <b>${deals}</b> (you ${st.mgr}, crew ${st.sp}${st.cave?`, ${st.cave} caved`:""}) · winnable deals lost: <b>${st.lost}</b></p>
@@ -1297,7 +1307,7 @@ function endGame(r){
     fired:["📉 Fired","Two weeks under quota. Bob took the keys and put his cousin in your chair."],
     broke:["💸 Bankrupt","You owe the bank more than Bob will ever forgive. Even the tube man got repossessed."]}[r.end];
   if(r.end==="win")Sfx.win();else Sfx.lose();
-  showPause(`<h2>${msg[0]}</h2><p>${msg[1]}</p><p class=dim>${S.day-1} days · ${S.sold} cars sold</p><button class=go onclick="Game.start(true)">New game</button>`);
+  showPause(`<h2>${msg[0]}</h2><p>${msg[1]}</p><p class=dim>${S.day-1} days · ${S.sold} cars sold</p>${r.end==="win"?`<button class=go onclick="Game.nextDay()">Keep the lot running ▸</button><button class=b onclick="Game.start(true)">New game</button>`:`<button class=go onclick="Game.start(true)">New game</button>`}`);
 }
 
 // ---------- HUD ----------
@@ -1382,6 +1392,9 @@ function fx(dt){
   if(G.talk&&G.talk.c.mesh){
     const m=G.talk.c.mesh,cx=m.position.x,cz=m.position.z;
     if(T&&!T.over&&Math.hypot(G.px-cx,G.pz-cz)>5.5){say3(`You walked away from ${G.talk.c.u.name}.`,"#bbb");closeTalk();return}
+    if(G.turnT>0){G.turnT-=dt;const k=Math.min(1,dt*7),a=Math.atan2(G.px-cx,G.pz-cz)-G.yaw;G.yaw+=Math.atan2(Math.sin(a),Math.cos(a))*k;G.pitch+=(-.06-G.pitch)*k}
+    const sa=G.talk.c.standAt;if(sa){const k=Math.min(1,dt*5);m.position.x+=(sa.x-m.position.x)*k;m.position.z+=(sa.z-m.position.z)*k;
+      const d=Math.hypot(G.px-m.position.x,G.pz-m.position.z);if(d<1.15&&!overlayOpen()){const q=d>.01?1.15-d:1.15,ux=d>.01?(G.px-m.position.x)/d:0,uz=d>.01?(G.pz-m.position.z)/d:1;move(ux*q*k,uz*q*k)}}   // and Miguel gives them room
     m.rotation.y=Math.atan2(G.px-cx,G.pz-cz);
     m.userData.talkLeft=(m.userData.talkLeft||0)-dt;m.userData.handsUp=(m.userData.handsUp||0)-dt;
     W.animatePerson(m,false,G.anim,m.userData.handsUp>0,m.userData.talkLeft>0);
@@ -1392,7 +1405,7 @@ function draw(){
   if(G.phase==="title"){
     const a=G.anim*.07;cam.position.set(Math.sin(a)*7,2.6+Math.sin(a*1.7)*.3,24+Math.cos(a)*1.5);cam.lookAt(Math.sin(a*.6)*3,1.4,-10);
     W.post.box=.07;
-    if(G.miguel){G.miguel.visible=true;G.miguel.position.set(1.2,0,21);G.miguel.rotation.y=.12;W.animatePerson(G.miguel,false,G.anim,true,false)}
+    if(G.miguel){const wide=cam.aspect>1.2;G.miguel.visible=wide;cam.updateMatrixWorld();const v=new THREE.Vector3(2.25*Math.min(1,cam.aspect/1.78),0,-3.6).applyMatrix4(cam.matrixWorld);G.miguel.position.set(v.x,0,v.z);G.miguel.rotation.y=Math.atan2(cam.position.x-v.x,cam.position.z-v.z);W.animatePerson(G.miguel,false,G.anim,true,false)}
   }else{
     const sh=G.shake*.07,r=()=>(Math.random()-.5)*sh;
     const third=!!(G.third&&!G.talk);
@@ -1433,6 +1446,7 @@ addEventListener("keydown",e=>{
     if(e.code==="KeyH"&&SR){T.hands=!T.hands;if(T.hands)listen();renderTalk();return}
     if(e.code==="KeyG"&&!T.over){gunDeal();return}
     if(e.code==="KeyX"&&!T.over){cryDeal();return}
+    const sg={Digit1:0,Digit2:1,Digit3:2}[e.code];if(sg!==undefined&&(!T.agreed||T.wife)&&!T.over){saySuggest(sg);return}
     const q={Digit1:"warranty",Digit2:"gap",Digit3:"accessories",Digit4:"financing",KeyF:"finalize"}[e.code];
     if(q&&!T.over){handleSay(q);return}
   }
@@ -1456,7 +1470,7 @@ addEventListener("keydown",e=>{
 addEventListener("keyup",e=>{G.keys[e.code]=false;if(e.code==="KeyF")flirtStop(e.timeStamp);if((e.code==="KeyV"||e.code==="Space")&&T&&T.inWorld)pttStop(e.timeStamp)});
 addEventListener("mousemove",e=>{
   if(!G.on||overlayOpen())return;
-  if(document.pointerLockElement===canvas||e.buttons){if(Math.abs(e.movementX)+Math.abs(e.movementY)>2)G.looked=true;G.yaw-=e.movementX*.0022;G.pitch=Math.max(-1.3,Math.min(1.3,G.pitch-e.movementY*.0022))}
+  if(document.pointerLockElement===canvas||e.buttons){if(Math.abs(e.movementX)+Math.abs(e.movementY)>2){G.looked=true;G.turnT=0}G.yaw-=e.movementX*.0022;G.pitch=Math.max(-1.3,Math.min(1.3,G.pitch-e.movementY*.0022))}
 });
 document.addEventListener("pointerlockchange",()=>{
   if(!G.on||overlayOpen())return;
@@ -1470,6 +1484,7 @@ addEventListener("mousedown",e=>{G.mouseDown=true;if(e.target===canvas&&G.on&&(G
 addEventListener("mouseup",()=>{G.mouseDown=false});
 document.addEventListener("pointerlockchange",()=>{if(document.pointerLockElement===canvas)G.drag=false});
 addEventListener("resize",()=>{if(W)W.resize()});
+addEventListener("blur",()=>{G.keys={};G.mouseDown=false;if(T&&T.inWorld)pttStop();flirtStop()});
 function quit(){hidePause();save();Sfx.ambient(false);showTitle()}
 
 // ---------- boot ----------

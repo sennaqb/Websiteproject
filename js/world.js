@@ -51,7 +51,7 @@ void main(){
   c=clamp(c,0.,1.);c=mix(c,c*c*(3.-2.*c),.22);
   c*=1.-vig*smoothstep(.12,.7,r2*1.8);
   c=mix(c,vec3(.6,.03,.02),flash*.55*smoothstep(.05,.5,r2*2.2));
-  c+=(hs(uv*res+fract(time)*100.)-.5)*grain;
+  c+=(hs(uv*res+fract(time)*100.)-.5)*grain*(.12+sqrt(max(l,0.)));   // film grain belongs in the mid-tones, not crawling over the shadows
   c=mix(c,vec3(0.),step(.5-box,abs(uv.y-.5)));
   gl_FragColor=vec4(max(c,0.),1.);
   #include <colorspace_fragment>
@@ -780,6 +780,7 @@ function create(canvas){
   const fl=new THREE.Mesh(new THREE.PlaneGeometry(X1-X0,Z1-Z0),new THREE.MeshStandardMaterial({map:floorTex(),roughness:.8}));
   fl.rotation.x=-Math.PI/2;fl.position.set(0,.03,(Z0+Z1)/2);fl.receiveShadow=true;scene.add(fl);
   const ce=new THREE.Mesh(new THREE.PlaneGeometry(X1-X0,Z1-Z0),new THREE.MeshStandardMaterial({map:ceilTex(),roughness:1}));
+  ce.material.emissive=new THREE.Color(0xfff4e0);ce.material.emissiveMap=ce.material.map;ce.material.emissiveIntensity=.34;   // light bouncing off the floor
   ce.rotation.x=Math.PI/2;ce.position.set(0,H-.02,(Z0+Z1)/2);scene.add(ce);
   box(X1-X0+.6,.3,Z1-Z0+.6,dark,0,H+.15,(Z0+Z1)/2);
   box(X1-X0,H,.3,wall,0,H/2,Z0);box(.3,H,Z1-Z0,wall,X0,H/2,(Z0+Z1)/2);box(.3,H,Z1-Z0,wall,X1,H/2,(Z0+Z1)/2);
@@ -790,7 +791,17 @@ function create(canvas){
   solid(X0-.2,X0+.2,Z0,Z1);solid(X1-.2,X1+.2,Z0,Z1);solid(X0,X1,Z0-.2,Z0+.2);solid(X0,-1.6,Z1-.2,Z1+.2);solid(1.6,X1,Z1-.2,Z1+.2);
   // fluorescent lights (one dying)
   for(let i=0;i<4;i++){const l=box(2.4,.05,.6,B(0xffffe0),-6+i*4,H-.06,-19.5,{noShadow:true});if(i===2)W.flick.push(l)}
-  const inLight=new THREE.PointLight(0xfff4d6,12,22,1.6);inLight.position.set(0,2.8,-20);scene.add(inLight);
+  [-4.6,4.6].forEach(x=>{const l=new THREE.PointLight(0xfff1d8,8.5,15,1.35);l.position.set(x,2.15,-19);scene.add(l)});
+  // painted walls: cream over a brown dado, with the racing stripes Bob had done in 1987
+  const paint=w=>{const t=tex(512,256,(g,W2,H2)=>{const y=v=>H2*(1-v/3.2);
+      g.fillStyle="#d9cba6";g.fillRect(0,0,W2,H2);for(let i=0;i<260;i++){g.fillStyle=`rgba(${Math.random()<.5?"120,95,50":"255,250,230"},.025)`;g.fillRect(Math.random()*W2,Math.random()*H2,6+Math.random()*40,2+Math.random()*10)}
+      g.fillStyle="#6b4a2e";g.fillRect(0,y(.95),W2,H2);g.fillStyle="rgba(0,0,0,.14)";for(let x=0;x<W2;x+=32)g.fillRect(x,y(.95),2,H2);
+      [["#b3261e",1.13],["#e07a1f",1.06],["#efb935",.99]].forEach(([c,v])=>{g.fillStyle=c;g.fillRect(0,y(v+.06),W2,H2*.06/3.2+1)});
+      g.fillStyle="#3a281a";g.fillRect(0,y(.12),W2,H2)},[w/6,1]);t.wrapT=THREE.ClampToEdgeWrapping;t.colorSpace=THREE.SRGBColorSpace;return t};
+  const skin=(w,x,z,ry)=>{const t=paint(w),m=new THREE.Mesh(new THREE.PlaneGeometry(w,H),new THREE.MeshStandardMaterial({map:t,roughness:.95,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.2}));m.position.set(x,H/2,z);m.rotation.y=ry;m.receiveShadow=true;scene.add(m)};
+  // the inside of the front wall, above and below the windows
+  [[-5.8,8.4,.5,1,0x6b4a2e],[5.8,8.4,.5,1,0x6b4a2e],[0,X1-X0,H-.35,.7,0xd9cba6]].forEach(([x,w,y,h,c])=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({color:c,roughness:.95,emissive:c,emissiveIntensity:.2}));m.position.set(x,y,Z1-.155);m.rotation.y=Math.PI;scene.add(m)});
+  skin(X1-X0,0,Z0+.155,0);skin(Z1-Z0,X0+.155,(Z0+Z1)/2,Math.PI/2);skin(Z1-Z0,X1-.155,(Z0+Z1)/2,-Math.PI/2);
   // sales desks
   const furn=new THREE.Group();
   W.desks.forEach((x,i)=>{
@@ -829,7 +840,6 @@ function create(canvas){
     bakeStatic(furn).forEach(m=>scene.add(m)); }
   const screen=new THREE.Mesh(new THREE.PlaneGeometry(.7,.4),new THREE.MeshBasicMaterial({map:textTex("PRICES  ·  CREW  ·  BOOKS","#6fff9a","#06140c",256,128,"bold 15px monospace")}));
   screen.position.set(-7.5,1.2,-25.26);scene.add(screen);W.pcScreen=screen;
-  const pcLight=new THREE.PointLight(0x66ff99,1.2,5);pcLight.position.set(-7.5,1.3,-24.4);scene.add(pcLight);
   box(.6,.15,.03,B(0xffffff),-8.55,.835,-24.55,{noShadow:true}).material=new THREE.MeshBasicMaterial({map:textTex("MANAGER","#222","#e8e0c0",128,32,"bold 18px sans-serif")});
   box(.7,.7,.7,M(0x5a5a5a),-9.4,.35,-26.4);solid(-9.75,-9.05,-26.75,-26.05); // filing cabinet
   // water cooler, plants, sofa
@@ -837,14 +847,14 @@ function create(canvas){
   [[9.2,-15],[-9.2,-15],[9.2,-26]].forEach(([x,z])=>{box(.4,.4,.4,M(0x6a3a22),x,.2,z);const lf=new THREE.Mesh(new THREE.SphereGeometry(.45,7,6),M(0x2e5a2a));lf.position.set(x,.8,z);lf.castShadow=true;scene.add(lf)});
   { const sofa=makeSofa();sofa.position.set(6.4,0,-16.2);sofa.rotation.y=Math.PI;scene.add(sofa);solid(5.3,7.5,-16.7,-15.7); }
   // sales board (live stats), posters
-  const boardTex=textTex("","#222","#f0f0e8",512,256,"20px sans-serif");
+  const boardTex=textTex("","#222","#f0f0e8",1024,512,"20px sans-serif");boardTex.colorSpace=THREE.SRGBColorSpace;
   const board=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMaterial({map:boardTex}));board.position.set(3,1.9,Z0+.2);scene.add(board);
   box(4.2,2.2,.05,M(0xaaaaaa),3,1.9,Z0+.15);
   W.setBoard=function(title,rows,foot){
-    const g=boardTex.userData.g;g.fillStyle="#f0f0e8";g.fillRect(0,0,512,256);
-    g.fillStyle="#b01010";g.font="bold 28px sans-serif";g.textAlign="left";g.fillText(title,16,36);
-    g.fillStyle="#223";g.font="22px monospace";rows.forEach((r,i)=>g.fillText(r,16,76+i*30));
-    g.fillStyle="#555";g.font="italic 18px sans-serif";g.fillText(foot||"",16,240);
+    const g=boardTex.userData.g;g.fillStyle="#cfcfc4";g.fillRect(0,0,1024,512);g.textBaseline="alphabetic";g.textAlign="left";
+    g.fillStyle="#a01515";g.font="bold 60px 'Arial Black',Impact,sans-serif";g.fillText(title,30,72,964);g.fillRect(30,88,964,4);
+    g.fillStyle="#1c2430";g.font="bold 42px ui-monospace,Menlo,Consolas,monospace";rows.forEach((r,i)=>g.fillText(r,30,144+i*50,964));
+    g.fillStyle="#444";g.font="bold 30px sans-serif";g.fillText(foot||"",30,488,964);
     boardTex.needsUpdate=true;
   };
   box(2.4,1.2,.05,B(0xffffff),-2,1.9,Z0+.2,{noShadow:true}).material=new THREE.MeshBasicMaterial({map:tex(512,256,(g,w,h)=>{g.fillStyle="#b01010";g.fillRect(0,0,w,h);g.strokeStyle="#ffdd00";g.lineWidth=8;g.strokeRect(10,10,w-20,h-20);

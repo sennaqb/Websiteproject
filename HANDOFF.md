@@ -121,3 +121,13 @@ First-person 3D used-car dealership game ("Bargain Bob's Auto Mart"). You play M
   New personas carry `wk` (week unlocked) or `bus`. A "things are heating up" card (`WEEK_NEWS`) shows on the first morning of each week. Achievement "Teacher's Pet" for an A inspection.
 - Crew look upgrade: `W.person({hd:true,name})` (world.js) gives tapered limbs, hands with thumbs, shaped shoes, collar band + flaps, real tie with knot, button placket, pocket + pen, cuffs, belt buckle, a "HELLO MY NAME IS" tag and a 1.28× caricature head. Only the crew use it (spawnCrew).
 - Idle crew sit at their desk chair (`deskChair`, `sitAtDesk`, `getUp` in game.js) and type (`u.deskIdle` in animatePerson); they step out from behind the desk before going anywhere.
+
+## Audit pass (Dec 23)
+- **js/parse.js** (new) replaces `rulesParse`/`parseMoney`: `parseSay(text,T)` returns 1-3 intents. Handles "eighteen fifty", "two and a half grand", "knock 200 off", "10 percent off", years and mileage that aren't prices, "no deal" vs "deal", "thanks for coming in" (hello) vs goodbye. `parseSure` lets plain sales talk skip the AI classify call, so the AI only voices the reply (one round trip instead of two).
+- Suggested lines (`suggest`/`saySuggest` in talk.js): three things to say, on screen, keys 1-3 before a price is agreed (1-3 are add-ons after). Tappable on phones. Every template must stay understandable to `parseSay`.
+- `smallTalk`: real questions ("what do you do for work?") get matching answers.
+- `matchCustomers`: customers keep their car once paired, spread over the lot, and most settle for another body style; "Nothing on the lot fits" went from ~4 a day to ~0.2.
+- Takeover: the customer stands up and faces you, the camera turns to them (`G.turnT`, cancelled by mouse look), they sit again if you leave.
+- Goal $55k -> $100k, quota 10k +3k a week. Bot careers: good player wins around day 20-22, hands-off gets fired day 14. After winning you can keep playing (`S.won`). Fired/bankrupt clears the save.
+- Showroom relit and painted (ceiling glow, two warm lights, cream walls with dado and stripes), readable sales board, film grain no longer crawls in shadows, title screen has cars on the lot.
+- Losing window focus releases held keys (Miguel used to keep walking).
