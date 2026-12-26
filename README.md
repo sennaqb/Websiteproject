@@ -23,6 +23,8 @@ python3 -m http.server 8000
 - **Deal of the Day:** after closing, watch your best deal as a short movie and save the video.
 - **Bob's quota:** every 7 days Bob checks your gross. Miss it twice in a row and you're fired. Get the bank to $100,000 to win, then keep playing if you like.
 
+Graphics adjust to your computer automatically. To choose yourself, use **Graphics** on the title or pause screen.
+
 Controls: **WASD** move, **Shift** sprint, **mouse** look (click and drag if pointer lock is blocked), **←/→** turn, **E** use / take over, **C** third-person view, **G** "I have a gun" (in a deal, 3 per career), **M** mute, **Esc** pause.
 
 ## AI customers (optional)

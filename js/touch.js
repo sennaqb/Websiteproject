@@ -100,6 +100,6 @@ setInterval(()=>{const g=G();if(!g)return;const talk=!!(typeof T!=="undefined"&&
   tc.querySelector(".yn").style.display=g.offAsk&&!talk?"flex":"none";
 },250);
 
-// phones: skip the glow pass and keep the pixel count down so it stays smooth
-const perf=setInterval(()=>{const W=window.G3&&G3.world&&G3.world();if(!W||!W.R)return;clearInterval(perf);if(W.post)W.post.on=false;W.R.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));W.resize&&W.resize()},500);
+// phones: start on the fastest graphics so it stays smooth (the player can raise it)
+const perf=setInterval(()=>{const W=window.G3&&G3.world&&G3.world();if(!W||!W.R)return;clearInterval(perf);W.gfxStart="fastest";if(W.gfxMode()==="auto")W.setQuality("auto")},500);
 })();

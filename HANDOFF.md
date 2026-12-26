@@ -137,3 +137,10 @@ First-person 3D used-car dealership game ("Bargain Bob's Auto Mart"). You play M
 - `Clips.frame` takes over the main loop while `Clips.filming`; `stage`/`strike` move the actors in and put everything back. `W.filmSize(720,1280)` renders at clip size.
 - Audio: Kokoro lines are generated first (`Voices.render`) so captions match; without Kokoro everyone mumbles (browser voices can't be recorded). The player's mic is never recorded. `Sfx.tap()` copies game sound into the recording.
 - The private artifact can show the replay but can't download it; saving works on the public site.
+
+## Graphics engine (Dec 26)
+- `js/gfx.js` (loaded before world.js) holds it all: instancing (`Gfx.instances`, `Gfx.nature`), generated PBR textures (`Gfx.asphalt/tiles/ceiling/dirt/panel/grain`), planar reflections (`Gfx.reflective` materials + `reflect()`), HDR bloom, volumetric light, grading (`LOOKS`). `Gfx.create(W,sun,...)` installs `W.render`, `W.post`, `W.setQuality`.
+- One mirror plane (y=.028) serves the showroom floor and the lot's puddles. Anything using `Gfx.reflective` must be in the `hide` list, or WebGL reads and writes the same texture. Name tags and grass are on layer 1, which the mirror camera skips.
+- Lights glow because their color is above 1 (`userData.glow`, `glows`). The image is HDR until the grading pass, except on "fastest", which draws straight to the screen.
+- Quality: high / medium / low / fastest. "auto" starts high (phones: fastest) and steps down if the game stays under about 38 fps for 4 s. Saved in `localStorage.bobsGfx`; picker on the title and pause screens.
+- The sun now sits toward the road (z=33) so evening light comes through the showroom windows.
