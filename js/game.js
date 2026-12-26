@@ -13,6 +13,9 @@ function showPause(html){
   if(document.pointerLockElement)document.exitPointerLock();
   el("pausetxt").innerHTML=html;el("pause").style.display="flex";
 }
+// Graphics quality: automatic unless the player picks one.
+function gfxPick(){if(!W||!W.gfxMode)return "";const m=W.gfxMode();
+  return `<div class=dim style="margin-top:8px"><label>✨ <b>Graphics</b> <select onchange="G3.world().setQuality(this.value)">${[["auto","Automatic"],["high","High"],["medium","Medium"],["low","Low"],["fastest","Fastest"]].map(([k,n])=>`<option value=${k} ${k===m?"selected":""}>${n}${k==="auto"&&m==="auto"?" ("+W.quality+")":""}</option>`).join("")}</select></label></div>`}
 function hidePause(){el("pause").style.display="none"}
 function lockMouse(){if(canvas&&canvas.requestPointerLock){try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{G.drag=true})}catch(e){G.drag=true}}}
 function toast(m,col){say3(m,col)}
@@ -34,6 +37,7 @@ function showTitle(){
       <div class=dim style="margin-top:6px">${!window.claude&&navigator.mediaDevices?"🎙️ Voice is ready: walk up to a customer and hold <b>V</b> to talk. <button class=b onclick=\"Game.micTest()\">Test mic</button> <span id=micres></span>":"🎙️ This page can't use your microphone, so you'll type (press <b>T</b>). For voice, play the hosted version in Chrome or Edge."}</div></div>
       <div class=dim style="margin-top:6px" id=ldstat></div>
       <div class=dim style="margin-top:6px"><label><input type=checkbox ${window.Voices&&Voices.on?"checked":""} onchange="Voices.setOn(this.checked)"> 🗣️ <b>Natural voices</b></label> <span id=vstat>${window.Voices?esc(Voices.status()):""}</span> <button class=b id=vretry style="display:none" onclick="Voices.retry()">Retry</button></div>
+      ${gfxPick()}
     <div class=keys><b>WASD</b> move · <b>Shift</b> sprint · <b>Mouse</b> look (click and drag if it won't lock) · <b>←/→</b> turn · <b>E</b> use / take over · <b>Q</b> send Mini Miguel to a T.O. (2 a day) · <b>L</b> Tiffany walks the lot (2 a day) · <b>C</b> see yourself · <b>M</b> mute · <b>Esc</b> pause</div>
   </div>`;
   el("title").style.display="flex";
@@ -267,7 +271,7 @@ function spawn(c){
 }
 function addBar(c){
   const bg=new THREE.Sprite(new THREE.SpriteMaterial({color:0x000000,depthTest:false,transparent:true,opacity:.7})),fg=new THREE.Sprite(new THREE.SpriteMaterial({color:0x40d060,depthTest:false,transparent:true}));
-  [bg,fg].forEach(s=>{s.center.set(0,.5);s.renderOrder=11});bg.scale.set(1.1,.14,1);fg.scale.set(1.06,.1,1);
+  [bg,fg].forEach(s=>{s.center.set(0,.5);s.renderOrder=11;s.layers.set(1)});bg.scale.set(1.1,.14,1);fg.scale.set(1.06,.1,1);
   bg.position.set(-.55,2.35,0);fg.position.set(-.53,2.35,0);c.mesh.add(bg);c.mesh.add(fg);c.bar={bg,fg};
 }
 function removeBar(c){if(c.bar){c.mesh.remove(c.bar.bg);c.mesh.remove(c.bar.fg);c.bar=null}if(c.ring){c.mesh.remove(c.ring);c.ring=null}}
@@ -1455,7 +1459,7 @@ addEventListener("keydown",e=>{
   if(e.code==="KeyM"&&!T){Sfx.mute(!Sfx.muted);return}
   if(e.code==="Escape"){
     if(el("pc").style.display==="flex"){PC.close();return}
-    if(!overlayOpen()&&(G.phase==="prep"||G.phase==="open"))showPause(`<h2>Paused</h2><button class=go onclick="Game.resume()">Resume</button> <button class=b onclick="Game.quit()">Quit to title</button>`);
+    if(!overlayOpen()&&(G.phase==="prep"||G.phase==="open"))showPause(`<h2>Paused</h2><button class=go onclick="Game.resume()">Resume</button> <button class=b onclick="Game.quit()">Quit to title</button>${gfxPick()}`);
     return;
   }
   if(overlayOpen())return;
@@ -1477,7 +1481,7 @@ addEventListener("mousemove",e=>{
 document.addEventListener("pointerlockchange",()=>{
   if(!G.on||overlayOpen())return;
   // losing the mouse mid-conversation (e.g. the browser's mic prompt) shouldn't pause the deal
-  if(document.pointerLockElement!==canvas&&(G.phase==="prep"||G.phase==="open")&&!G.talk)showPause(`<h2>Paused</h2><button class=go onclick="Game.resume()">Resume</button> <button class=b onclick="Game.quit()">Quit to title</button>`);
+  if(document.pointerLockElement!==canvas&&(G.phase==="prep"||G.phase==="open")&&!G.talk)showPause(`<h2>Paused</h2><button class=go onclick="Game.resume()">Resume</button> <button class=b onclick="Game.quit()">Quit to title</button>${gfxPick()}`);
 });
 document.addEventListener("pointerlockerror",()=>{G.drag=true});
 // The mouse can get released (Esc, the browser's mic prompt, a popup). Clicking the game grabs it again;
