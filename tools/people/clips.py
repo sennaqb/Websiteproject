@@ -3,7 +3,7 @@ import bpy,sys,numpy as np,pickle,re
 from mathutils import Matrix
 i,n=map(int,sys.argv[-1].split('/'));out={}
 C=Matrix.Rotation(-np.pi/2,4,'X')
-for path in [l.strip() for l in open('../clips.txt')][i::n]:
+for path in [l.strip() for l in open('clips.txt')][i::n]:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath='rb'+path[6:])
     sc=bpy.context.scene;arm=[o for o in bpy.data.objects if o.type=='ARMATURE'][0];act=arm.animation_data.action
