@@ -159,7 +159,9 @@ function startShift(){
   G.banterAt=rnd(20,45);G.sales.forEach(s=>{s.deals=0;s.gross=0;s.good=s.bad=0;s.moment="";s.drift=driftTime(s)*rnd(.9,1.6)});
   const n=S.cust.length;
   G.cust=S.cust.map((u,i)=>({u,mesh:null,path:[],speed:1.5,state:"wait",arrive:(i+.3)*(SHIFT_SECONDS*.8/n)+Math.random()*6,pat:0,patMax:45,sp:null,ph:Math.random()*6}));
-  prefetchCast(S.cust.flatMap((u,i)=>{isBomb(u);return[castOf(u)].concat(u.kids||u.persona==="mom"?["kid1","kid2","kid3"]:[],i===2?["dale"]:i===4?["bob"]:i===5?["lawyer","client"]:[])}));
+  // the anime head-turners are big files: fetch only the ones coming in today
+  if(window.VRMKit)VRMKit.prefetch(S.cust.filter(isBomb).map(bombFiles));
+  prefetchCast(S.cust.flatMap((u,i)=>{return(isBomb(u)?[]:[castOf(u)]).concat(u.kids||u.persona==="mom"?["kid1","kid2","kid3"]:[],i===2?["dale"]:i===4?["bob"]:i===5?["lawyer","client"]:[])}));
   W.setOpen(true);Sfx.chime();
   const ev=S.event;say3(`${ev.name}: ${ev.desc}`,"#ffd24a");titleCard("DOORS OPEN","Bob is watching the numbers");
   boardUpdate(true);
@@ -239,17 +241,19 @@ const LOOKS={
 // Which realistic person (js/human.js, CAST) plays each personality. Everybody else is drawn from the "normal" bag, so
 // the same face doesn't walk in twice in a row.
 const WHO={conspiracy:["foil","foil2"],karen:["karen","karen2"],pokemon:["pokemon"],grandma:["grandma"],mom:["mom","mom2"],influencer:["influencer","influencer2","influencer3"],crypto:["crypto","crypto2"],dumped:["dumped","dumped2"],prepper:["prepper"],
-  mj:["mj"],elvis:["elvis"],arnold:["arnold"],walken:["walken"],borat:["borat"],mrt:["mrt"],sparrow:["sparrow"],mime:["mime"],hungry:["hungry","hungry2","hungry3"],flirt:["flirt","flirt2"],bomb:["glam","glam2"],
+  mj:["mj"],elvis:["elvis"],arnold:["arnold"],walken:["walken"],borat:["borat"],mrt:["mrt"],sparrow:["sparrow"],mime:["mime"],hungry:["hungry","hungry2","hungry3"],flirt:["flirt","flirt2"],
   normal:["n1","n2","n3","n4","n5","n6","n7","n8","n10","n11","n12","n13","n14","n15","n16","n17","n18","n19","n20","n21","n22"]};
 const LADIES=/^(karen2?|grandma|influencer2?|dumped2|flirt2?|glam2?|n[1-8]|kid1)$/;
 const bags={};
+const BOMB_MODELS=[1,2,3].map(n=>[`models/customer-${n}.vrm`,`models/customer-${n}.b64.txt`]);   // .vrm on GitHub Pages, packed .b64.txt on the artifact host
+const bombFiles=u=>{const i=(u.id||0)%BOMB_MODELS.length;return BOMB_MODELS.slice(i).concat(BOMB_MODELS.slice(0,i)).flat()};
 const isBomb=u=>u.bomb===undefined?u.bomb=!!(u.car&&!u.done&&!persona(u).imp&&!persona(u).silent&&Math.random()<.1):u.bomb;
-function castOf(u){if(u.cast)return u.cast;const k=u.bomb?"bomb":WHO[u.persona]?u.persona:"normal";if(!bags[k]||!bags[k].length)bags[k]=WHO[k].slice().sort(()=>Math.random()-.5);return u.cast=bags[k].pop()}
+function castOf(u){if(u.cast)return u.cast;const k=WHO[u.persona]?u.persona:"normal";if(!bags[k]||!bags[k].length)bags[k]=WHO[k].slice().sort(()=>Math.random()-.5);return u.cast=bags[k].pop()}
 function real(m,key){const go=()=>HumanKit.dress(m,key,W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true});return m}
 const prefetchCast=l=>{const go=()=>HumanKit.prefetchCast(l,W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true})};
 function makeCustomerMesh(u){
   // the simple body stands in until the realistic one has loaded, so it has to agree on man or woman
-  if(u&&u.bomb){const g=W.person({sex:"f",top:"dress",shirt:pick([0xc0182c,0x111114,0x2a2a6a,0x7a1a52]),hairStyle:pick(["long","ponytail"]),hair:pick([0x1a1a1a,0x5a3a1a,0xd8b878]),lipstick:"#c02040",earrings:true,skin:ri(0,3),height:1.02});u.sex="f";return real(g,castOf(u))}
+  if(u&&u.bomb){const g=W.person({sex:"f",top:"dress",shirt:pick([0xc0182c,0x111114,0x2a2a6a,0x7a1a52]),hairStyle:pick(["long","ponytail"]),hair:pick([0x1a1a1a,0x5a3a1a,0xd8b878]),lipstick:"#c02040",earrings:true,skin:ri(0,3),height:1.02});u.sex="f";if(window.VRMKit)VRMKit.attach(g,bombFiles(u),{replace:true});return g}
   const sex=u?(LADIES.test(castOf(u))?"f":"m"):null;let pl;for(let i=0;i<14;i++){pl=(LOOKS[u&&u.persona]||LOOKS.normal)();if(!sex||(pl.sex||"m")===sex)break}
   const look=Object.assign({skin:ri(0,3),height:.93+Math.random()*.13,pants:pick([0x30343c,0x4a3a2a,0x20262e,0x44506a])},pl);
   if(look.height&&look.sex==="f")look.height*=.95;
@@ -1542,7 +1546,7 @@ function boot(){
     el("title").style.display="flex";return false;
   }
   { const go=()=>HumanKit.prefetch(S?S.crew.map(c=>c.name):["Juanny","Andres","Vanessa"],W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true}); }
-  prefetchCast(["grandma","mom","hungry","glam"]);
+  prefetchCast(["grandma","mom","hungry"]);
   // Miguel himself: his photo for a face, and a head to match his ego
   G.miguel=W.person(W.MIGUEL_LOOK());
   W.scene.add(G.miguel);
