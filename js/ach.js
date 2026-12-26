@@ -17,6 +17,7 @@ const LIST=[
   ["laundry","👙","Laundry Day","Show up on a laundry day."],
   ["date","💘","Same Time Tomorrow","Finish the date with Tiffany."],
   ["lawyer","⚖️","Loose Cannon","Fight the lawsuit and win."],
+  ["pep","🔥","Motivational Speaker","Give the whole crew a pep talk on the same day."],
   ["dale","🥫","Don't Buy the Buick","Give Dale five bucks."],
   ["inspect","📋","Teacher's Pet","Get an A on Bob's surprise inspection."]];
 let D={u:{},n:{}};

@@ -6,6 +6,7 @@ let tab="Lot",flashMsg="";
 const el=id=>document.getElementById(id);
 const isOpen=()=>el("pc").style.display==="flex";
 const bar=(v,max)=>{const p=Math.max(0,Math.min(100,v/(max||100)*100)),col=p>=65?"var(--good)":p>=40?"var(--acc)":"var(--bad)";return `<div class=bar><i style="width:${p}%;background:${col}"></i></div>`};
+const portrait=c=>`img/crew-${c.name.toLowerCase()}.jpg`;
 const ACTS={repair,wholesale,upgrade,hire,fire,train};
 
 function open(){
@@ -36,17 +37,15 @@ function render(){
     h+="</div>";
   }
   if(tab==="Crew"){
-    h+=`<p class=dim>Desks: ${S.crew.length}/${MAX_CREW}. Salespeople take 25% of front gross (minimum $50) plus a daily wage. Higher <b>close</b> means they land more deals alone. <b>Caves</b> is how often they give the car away.</p><div class=grid>`;
-    h+=S.crew.map(c=>`<div class=card><h3>${esc(c.name)}</h3><div class=dim>${c.quirk==="pushy"?"Pushy: customers lose patience 40% faster":c.quirk==="spanish"?"Only speaks Spanish. Nobody understands him. Every deal comes to you.":"No bad habits you know of"}</div>
-      <div class=row><span>Closes</span><span>${Math.round(c.skill*100)}</span></div>${bar(c.skill*100,65)}
-      <div class=row><span>Caves</span><span>${Math.round(c.cave*100)}%</span></div>${bar(100-c.cave*100)}
-      <div class=dim>Wage ${$f(wageOf(c))}/day</div>
-      <button class=b onclick="PC.act('train',${c.id})" ${c.trained===S.day?"disabled":""}>Train $300</button><button class=b onclick="PC.act('fire',${c.id})">Fire $150</button></div>`).join("");
-    h+=`</div><h2>Candidates</h2><div class=grid>`;
-    h+=S.cands.map(c=>`<div class=card><h3>${esc(c.name)}</h3><div class=dim>${c.quirk==="pushy"?"Pushy":c.quirk==="spanish"?"Only speaks Spanish":"Seems fine"}</div>
-      <div class=row><span>Closes</span><span>${Math.round(c.skill*100)}</span></div>${bar(c.skill*100,65)}
-      <div class=row><span>Caves</span><span>${Math.round(c.cave*100)}%</span></div>${bar(100-c.cave*100)}
-      <div class=dim>Wage ${$f(wageOf(c))}/day</div><button class=b onclick="PC.act('hire',${c.id})" ${S.crew.length>=MAX_CREW?"disabled":""}>Hire</button></div>`).join("")||"<p class=dim>Nobody applied today.</p>";
+    const card=(c,mine)=>{const P0=CREWP[c.name]||{},mv=mine&&window.G3?G3.ev.motive(c):0;return `<div class="card crewcard"><div class=chead><img src="${portrait(c)}" alt=""><div><h3>${esc(c.name)}${mv>0?" 🔥":mv<0?" 😒":""}</h3><div class=ctitle>${esc(P0.title||"")}</div></div></div>
+      <p class=cbio>${esc(P0.bio||"")}</p><div class=good>👍 ${esc(P0.does||"")}</div><div class=bad>💀 ${esc(P0.ruins||"")}</div>
+      <div class=row><span>Closes alone</span><span>${c.quirk==="spanish"?"Never":Math.round(c.skill*100)+(c.learned?` <span class=good>+${c.learned}</span>`:"")}</span></div>${bar(c.skill*100+(c.quirk==="spanish"?0:c.learned||0),65)}
+      <div class=row><span>Gives cars away</span><span>${Math.round(c.cave*100)}%</span></div>${bar(100-c.cave*100)}
+      <div class=dim>Wage ${$f(wageOf(c))}/day${c.quirk==="spanish"&&c.learned?` · English: ${P0.learn.slice(0,c.learned).map(w=>`"${esc(w)}"`).join(", ")}`:""}</div>
+      ${mine?`${c.quirk==="spanish"?"":`<button class=b onclick="PC.act('train',${c.id})" ${c.trained===S.day?"disabled":""}>Train $300</button>`}<button class=b onclick="PC.act('fire',${c.id})">Fire $150</button>`:`<button class=b onclick="PC.act('hire',${c.id})" ${S.crew.length>=MAX_CREW?"disabled":""}>Hire</button>`}</div>`};
+    h+=`<p class=dim>Desks: ${S.crew.length}/${MAX_CREW}. They keep 25% of front gross (minimum $50) plus a daily wage. Halfway through every deal each of them does the thing they're good at, or the thing they always ruin. Get there first, or live with it. A pep talk (E at their desk) helps for the day.</p><div class="grid crewgrid">`;
+    h+=S.crew.map(c=>card(c,true)).join("")+`</div><h2>Candidates</h2><div class="grid crewgrid">`;
+    h+=S.cands.map(c=>card(c,false)).join("")||"<p class=dim>Nobody applied today.</p>";
     h+="</div>";
   }
   if(tab==="Upgrades"){

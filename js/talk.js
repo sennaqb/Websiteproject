@@ -450,6 +450,7 @@ function renderDeal(u,c,best,back,dbt){
   }else tips.push("Offer add-ons (1-4), then press F to sign.");
   el.innerHTML=`<div class=dp-head><div class=dp-face>${md[0]}</div><div><div class=dp-name>${esc(u.name)}</div><div class=dp-sub>${esc(persona(u).tag)} · ${esc(label(c))}</div><div class=dp-mood>${md[1]} · ${warm}</div></div></div>
    ${dbt?`<div class="dp-doubt ${dbt.cls}">${dbt.icon} ${esc(dbt.title)}<div class=w>${esc(dbt.why)}</div><div class=w>👉 ${esc(dbt.tip)}</div></div>`:T.agreed?`<div class=dp-good>🤝 Agreed at ${$f(T.agreed)}${back?` · +${$f(back)} back-end`:""}</div>`:""}
+   ${T.mess?`<div class="dp-mess ${T.mess.cls}">${T.mess.icon} ${esc(T.mess.who)}<div class=w>${esc(T.mess.note)}</div></div>`:""}
    <div class=m><span>Patience</span>${bar(pct(T.pat,T.maxPat),T.pat<=1?"#f0524a":T.pat<=2?"#ffb81c":"#4cc569")}
      <span>Trust</span>${bar(pct(trust,5),trust<=1?"#f0524a":"#6ac8ff")}
      <span>Value built</span>${bar(pct(T.value,6),"#ffc93a")}</div>
