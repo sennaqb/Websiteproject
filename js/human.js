@@ -39,7 +39,13 @@ function play(p,part,name,speed,seated){
 
 // ---------- looks ----------
 const texs={};function tex(name,k,srgb){const key=name+k;return texs[key]||(texs[key]=load(name,k,srgb).catch(e=>{delete texs[key];throw e}))}
-function load(name,k,srgb){return new Promise((res,rej)=>{fetch(DIR+name+"-"+k+".webp").then(r=>{if(!r.ok)throw new Error(k+" "+r.status);return r.blob()}).then(async b=>{let i=await createImageBitmap(b,{premultiplyAlpha:"none",colorSpaceConversion:"none"});
+// The artifact host takes few files, so customers are packed there: one <id>.pack.txt per person (tools/people/packs.py)
+const packs={};let packed=false;
+const packOf=name=>packs[name]||(packs[name]=fetch(DIR+name+".pack.txt").then(r=>{if(!r.ok)throw new Error("pack "+r.status);return r.json()}).catch(e=>{delete packs[name];throw e}));
+function pic(name,k){const from=q=>{if(!q[k])throw new Error(k+" missing");packed=true;setTimeout(()=>{delete packs[name]},20000);return new Blob([Uint8Array.from(atob(q[k]),c=>c.charCodeAt(0))],{type:"image/webp"})};
+  if(packed&&/people/.test(name))return packOf(name).then(from);
+  return fetch(DIR+name+"-"+k+".webp").then(r=>{if(!r.ok)throw new Error(k+" "+r.status);return r.blob()}).catch(e=>{if(!/people/.test(name))throw e;return packOf(name).then(from,()=>{throw e})})}
+function load(name,k,srgb){return new Promise((res,rej)=>{pic(name,k).then(async b=>{let i=await createImageBitmap(b,{premultiplyAlpha:"none",colorSpaceConversion:"none"});
   const cap=/people/.test(name)?(k==="head"?1024:512):1024;if(small&&i.width>cap){const j=await createImageBitmap(i,{resizeWidth:cap,resizeHeight:Math.round(cap*i.height/i.width),resizeQuality:"high",premultiplyAlpha:"none"});i.close();i=j}
   const t=new THREE.Texture(i);t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;res(t)}).catch(rej)})}
 // Skin lets a little light through: the edge of a shadow on a face glows red instead of going straight to grey.
