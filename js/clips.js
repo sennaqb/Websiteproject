@@ -108,7 +108,7 @@ function record(){
     rec.start(1000);
   }catch(e){console.warn("clip recording",e);film.rec=null}
 }
-const headOf=m=>{const u=m.userData,v=new THREE.Vector3(),h=u.isVRM&&u.vrm?u.vrm.humanoid.getNormalizedBoneNode("head"):u.head;if(h){h.getWorldPosition(v);if(u.isVRM)v.y+=.06;else v.y+=.08}else v.set(m.position.x,1.6,m.position.z);return v};
+const headOf=m=>{const u=m.userData,v=new THREE.Vector3();if(u.isHuman){u.human.bone.Bip01_Head.getWorldPosition(v);v.y+=.07;return v}const h=u.isVRM&&u.vrm?u.vrm.humanoid.getNormalizedBoneNode("head"):u.head;if(h){h.getWorldPosition(v);if(u.isVRM)v.y+=.06;else v.y+=.08}else v.set(m.position.x,1.6,m.position.z);return v};
 C.frame=function(){
   // real time, not the game's capped step: on a slow computer the picture may skip but it stays with the sound
   const now=performance.now(),dt=Math.min(.5,(now-(film.now||now))/1000);film.now=now;

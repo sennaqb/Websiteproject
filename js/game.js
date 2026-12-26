@@ -104,7 +104,7 @@ function spawnCrew(){
     const cp=CREWP[d.name]||{},m=W.person(Object.assign({top:"shirt",shirt:d.shirt,pants:0x2a2a35,skin:d.skin,hair:0x2a1a10,hd:!cp.f,name:d.name},CREW_LOOKS[d.name])),mu=m.userData;mu.tagged=true;
     mu.gait=cp.gait;mu.talkAmp=cp.talkAmp;mu.habit=cp.habit;
     if(cp.prop&&mu.armR.userData.fa){const pr=W.crewProp(cp.prop);pr.position.set(...cp.propAt);pr.visible=false;mu.armR.userData.fa.add(pr);mu.prop=pr}
-    if(cp.vrm){const go=()=>VRMKit.attach(m,cp.vrm,{replace:true,suit:{}});if(window.VRMKit)go();else addEventListener("vrmkit-ready",go,{once:true})}
+    if(cp.human){const go=()=>HumanKit.attach(m,d.name,W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true})}
     const desk=W.crewDesk(d.name,cp.title||"Sales",cp.desk);desk.position.set(W.desks[i],0,-20);W.scene.add(desk);
     m.position.set(home.x,0,home.z);m.rotation.y=Math.PI;
     const mv=motive(d),tag=W.sprite(d.name+(mv>0?" 🔥":mv<0?" 😒":""),"#fff",mv>0?"rgba(20,90,30,.7)":mv<0?"rgba(90,30,20,.7)":"rgba(0,0,0,.55)");tag.position.y=2.15;m.add(tag);
@@ -1165,8 +1165,9 @@ function sendMini(){
   G.minis--;if(Math.random()<.25)setTimeout(()=>say3("Mini Miguel stopped at Tiffany's desk on the way. She let him down gently. Again.","#ff9ad0"),1800);
   const m=W.person(Object.assign(W.MIGUEL_LOOK(),{bigHead:1.35,height:.55}));
   m.position.set(-6.5,0,-22.7);W.scene.add(m);
+  if(window.HumanKit){let k=0;while(G.miniBots.some(b=>b.slot===k))k++;m.userData.slot=k;HumanKit.attach(m,"Mini "+k,W.carEnv)}
   const p=c.mesh.position;
-  G.miniBots.push({mesh:m,c,path:[P(-6.5,-21.6),P(-6.5,-17.4),P(p.x+.45,-17.4),P(p.x+.45,p.z+.6)],speed:2.8,state:"go",t:0,ph:0});
+  G.miniBots.push({mesh:m,slot:m.userData.slot,c,path:[P(-6.5,-21.6),P(-6.5,-17.4),P(p.x+.45,-17.4),P(p.x+.45,p.z+.6)],speed:2.8,state:"go",t:0,ph:0});
   c.state="mini";if(c.to){c.mesh.remove(c.to);c.to=null}removeBar(c);
   say3(`Mini Miguel is on his way to ${c.u.name}!`,"#9cf");Sfx.click();
 }
@@ -1529,9 +1530,11 @@ function boot(){
     el("title").innerHTML=`<div class=titlebox><h1>Bargain Bob's Auto Mart</h1><p>This game needs WebGL, and your browser couldn't start it. Try Chrome, Edge or Firefox with hardware acceleration on.</p></div>`;
     el("title").style.display="flex";return false;
   }
+  { const go=()=>HumanKit.prefetch(S?S.crew.map(c=>c.name):["Juanny","Andres","Vanessa"],W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true}); }
   // Miguel himself: his photo for a face, and a head to match his ego
   G.miguel=W.person(W.MIGUEL_LOOK());
   W.scene.add(G.miguel);
+  { const go=()=>HumanKit.attach(G.miguel,"Miguel",W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true}); }
   W.resize();G.on=true;last=performance.now();
   AI.init().then(()=>{if(G.phase==="title")showTitle()});
   // natural voices: start the one-time download now; keep the title screen's status line current

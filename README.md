@@ -39,6 +39,7 @@ By default customers run on built-in rules. Claude can play them instead: it und
 | File | What it does |
 |---|---|
 | `js/crew.js` | The sales team: looks, personalities, lines |
+| `js/human.js` | Realistic people: loading, motion capture, faces, Miguel's beard |
 | `js/data.js` | Cars, customers, crew, economy, quotas, saves |
 | `js/talk.js` | Negotiation engine and the dialogue panel |
 | `js/ai.js` | Optional Claude layer (understanding and voice) |
@@ -46,4 +47,5 @@ By default customers run on built-in rules. Claude can play them instead: it und
 | `js/game.js` | First-person controls, NPCs, shifts, HUD |
 | `js/pc.js` | The office computer |
 | `js/audio.js` | Synthesized sound |
+| `models/crew/` | People and motion capture from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, licence inside) |
 | `lib/three.min.js` | three.js r158 |

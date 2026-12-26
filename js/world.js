@@ -363,6 +363,7 @@ function habit(u,t){
 }
 const BROWS={neutral:[0,0],happy:[.2,.016],angry:[-.75,-.008],worried:[.6,.006],shocked:[.15,.03],confused:[-.45,-.006,.3,.024]};
 function animatePerson(g,moving,t,armsUp,talk){
+  if(g.userData.isHuman){HumanKit.animate(g,moving,t,armsUp,talk);return}
   if(g.userData.isVRM){if(window.VRMKit)VRMKit.animate(g,moving,t,armsUp,talk);return}
   const u=g.userData,gt=u.gait||{},w9=9*(gt.pace||1),s=moving?Math.sin(t*w9)*.6*(gt.step||1):0,amp=u.talkAmp||1;
   if(u.prop)u.prop.visible=false;
@@ -1062,7 +1063,7 @@ function create(canvas){
     b.userData.dropped=true;falling.push({m:b,v:0});return true;
   };
   W.update=function(dt,t){
-    if(window.VRMKit)VRMKit.update(dt);
+    if(window.VRMKit)VRMKit.update(dt);if(window.HumanKit)HumanKit.update(dt,W.cam);
     if(fly){
       fly.t+=dt;const k=Math.min(1,fly.t/fly.dur);
       if(k<1){tm.position.set(fly.fx+(fly.x-fly.fx)*k,Math.sin(k*Math.PI)*8,fly.fz+(fly.z-fly.fz)*k);tm.rotation.x+=dt*7;tm.rotation.z+=dt*4}
