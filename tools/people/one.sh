@@ -1,0 +1,1 @@
+timeout 100 ../bpyenv/bin/python person.py -- "$@" 2>&1 | grep "^OK\|Error" ; [ "$1" = m01 ] && { cp out/p/m01.json out/p/mime.json; python3 ptex.py mime "$2" 2>&1 | tail -2; }; python3 ptex.py "$@" 2>&1 | grep "OK\|Error"
