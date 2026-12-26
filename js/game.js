@@ -159,6 +159,7 @@ function startShift(){
   G.banterAt=rnd(20,45);G.sales.forEach(s=>{s.deals=0;s.gross=0;s.good=s.bad=0;s.moment="";s.drift=driftTime(s)*rnd(.9,1.6)});
   const n=S.cust.length;
   G.cust=S.cust.map((u,i)=>({u,mesh:null,path:[],speed:1.5,state:"wait",arrive:(i+.3)*(SHIFT_SECONDS*.8/n)+Math.random()*6,pat:0,patMax:45,sp:null,ph:Math.random()*6}));
+  prefetchCast(S.cust.flatMap((u,i)=>{isBomb(u);return[castOf(u)].concat(u.kids||u.persona==="mom"?["kid1","kid2","kid3"]:[],i===2?["dale"]:i===4?["bob"]:i===5?["lawyer","client"]:[])}));
   W.setOpen(true);Sfx.chime();
   const ev=S.event;say3(`${ev.name}: ${ev.desc}`,"#ffd24a");titleCard("DOORS OPEN","Bob is watching the numbers");
   boardUpdate(true);
@@ -235,17 +236,28 @@ const LOOKS={
   normal:()=>{const f=Math.random()<.5;return f?{sex:"f",top:pick(["tee","jacket","cardigan","polo"]),shirt:pick(COLORS),shirt2:pick(COLORS),hairStyle:pick(["long","ponytail","bob","bun","curly"]),hair:pick(HAIRS),bottom:pick(["pants","skirt"]),pants:pick([0x30343c,0x2a3a5a,0x4a3a2a]),lipstick:Math.random()<.5?"#b0405a":null,glasses:Math.random()<.2}
     :{top:pick(["tee","polo","flannel","jacket","stripes"]),shirt:pick(COLORS),shirt2:pick(COLORS),hairStyle:pick(["short","short","buzz","bald","curly","afro","slick"]),hair:pick(HAIRS),build:pick(["avg","avg","slim","fat","muscle"]),beard:Math.random()<.2,mustache:Math.random()<.15,glasses:Math.random()<.2,hat:Math.random()<.2?"cap":null,hatColor:pick(COLORS)}}
 };
+// Which realistic person (js/human.js, CAST) plays each personality. Everybody else is drawn from the "normal" bag, so
+// the same face doesn't walk in twice in a row.
+const WHO={conspiracy:["foil","foil2"],karen:["karen","karen2"],pokemon:["pokemon"],grandma:["grandma"],mom:["mom","mom2"],influencer:["influencer","influencer2","influencer3"],crypto:["crypto","crypto2"],dumped:["dumped","dumped2"],prepper:["prepper"],
+  mj:["mj"],elvis:["elvis"],arnold:["arnold"],walken:["walken"],borat:["borat"],mrt:["mrt"],sparrow:["sparrow"],mime:["mime"],hungry:["hungry","hungry2","hungry3"],flirt:["flirt","flirt2"],bomb:["glam","glam2"],
+  normal:["n1","n2","n3","n4","n5","n6","n7","n8","n10","n11","n12","n13","n14","n15","n16","n17","n18","n19","n20","n21","n22"]};
+const LADIES=/^(karen2?|grandma|influencer2?|dumped2|flirt2?|glam2?|n[1-8]|kid1)$/;
+const bags={};
+const isBomb=u=>u.bomb===undefined?u.bomb=!!(u.car&&!u.done&&!persona(u).imp&&!persona(u).silent&&Math.random()<.1):u.bomb;
+function castOf(u){if(u.cast)return u.cast;const k=u.bomb?"bomb":WHO[u.persona]?u.persona:"normal";if(!bags[k]||!bags[k].length)bags[k]=WHO[k].slice().sort(()=>Math.random()-.5);return u.cast=bags[k].pop()}
+function real(m,key){const go=()=>HumanKit.dress(m,key,W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true});return m}
+const prefetchCast=l=>{const go=()=>HumanKit.prefetchCast(l,W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true})};
 function makeCustomerMesh(u){
-  if(u&&u.bomb){   // glam fallback; your VRoid model (adult) replaces it when the file is in models/
-    const g=W.person({sex:"f",top:"dress",shirt:pick([0xc0182c,0x111114,0x2a2a6a,0x7a1a52]),hairStyle:pick(["long","ponytail"]),hair:pick([0x1a1a1a,0x5a3a1a,0xd8b878]),lipstick:"#c02040",earrings:true,skin:ri(0,3),height:1.02});
-    u.sex="f";if(window.VRMKit)VRMKit.attach(g,BOMB_MODELS.slice(((u.id||0)%BOMB_MODELS.length)).concat(BOMB_MODELS.slice(0,(u.id||0)%BOMB_MODELS.length)),{replace:true});return g}
-  const look=Object.assign({skin:ri(0,3),height:.93+Math.random()*.13,pants:pick([0x30343c,0x4a3a2a,0x20262e,0x44506a])},(LOOKS[u&&u.persona]||LOOKS.normal)());
+  // the simple body stands in until the realistic one has loaded, so it has to agree on man or woman
+  if(u&&u.bomb){const g=W.person({sex:"f",top:"dress",shirt:pick([0xc0182c,0x111114,0x2a2a6a,0x7a1a52]),hairStyle:pick(["long","ponytail"]),hair:pick([0x1a1a1a,0x5a3a1a,0xd8b878]),lipstick:"#c02040",earrings:true,skin:ri(0,3),height:1.02});u.sex="f";return real(g,castOf(u))}
+  const sex=u?(LADIES.test(castOf(u))?"f":"m"):null;let pl;for(let i=0;i<14;i++){pl=(LOOKS[u&&u.persona]||LOOKS.normal)();if(!sex||(pl.sex||"m")===sex)break}
+  const look=Object.assign({skin:ri(0,3),height:.93+Math.random()*.13,pants:pick([0x30343c,0x4a3a2a,0x20262e,0x44506a])},pl);
   if(look.height&&look.sex==="f")look.height*=.95;
-  if(u)u.sex=look.sex||"m";
-  return W.person(look);
+  if(u)u.sex=sex;
+  const m=W.person(look);m.userData.tall=.965+Math.random()*.06;return u?real(m,castOf(u)):m;
 }
 function spawn(c){
-  if(c.u.bomb===undefined)c.u.bomb=!!(c.u.car&&!c.u.done&&!persona(c.u).imp&&!persona(c.u).silent&&Math.random()<.1);
+  isBomb(c.u);
   c.mesh=makeCustomerMesh(c.u);c.mesh.position.set(rnd(-1.5,1.5),0,GATE_IN);W.scene.add(c.mesh);
   if(c.u.car&&!c.u.done&&!persona(c.u).imp&&(c.u.kids||Math.random()<(c.u.persona==="mom"?.6:.18)))spawnKids(c);
   const slot=c.u.car?carSlot(c.u.car):-1;c.slot=slot;
@@ -645,7 +657,7 @@ function stepEvents(dt){
 }
 // Dale: wanders up to customers and asks for change; they get less patient and less willing. E: give him $5 to go away.
 function startDale(){
-  const m=W.person({top:"jacket",shirt:0x4a4030,shirt2:0x3a3328,pants:0x3a3a30,hat:"beanie",hatColor:0x5a2a2a,beard:true,hairStyle:"messy",hair:0x6a6a60,skin:ri(0,3),build:"slim",height:.97});
+  const m=W.person({top:"jacket",shirt:0x4a4030,shirt2:0x3a3328,pants:0x3a3a30,hat:"beanie",hatColor:0x5a2a2a,beard:true,hairStyle:"messy",hair:0x6a6a60,skin:ri(0,3),build:"slim",height:.97});real(m,"dale");
   m.position.set(rnd(-1,1),0,GATE_IN);W.scene.add(m);
   G.dale={mesh:m,path:[],speed:1.2,state:"seek",bothered:0,t:0,ph:0};say3("🥫 Dale wandered onto the lot. He's looking for customers. Not to buy.","#fd8");
 }
@@ -672,7 +684,7 @@ function startLawyer(){
   const done=S.cust.filter(u=>u.done&&/^Bought/.test(u.msg||"")),name=done.length?pick(done).name:pick(NAMES),amt=Math.round(rnd(300,900)/50)*50;
   const cl=W.person({top:"hoodie",shirt:pick([0x4a6a8a,0x6a4a4a,0x4a7a5a]),skin:ri(0,3),hairStyle:pick(["short","bob","curly"]),build:pick(["avg","fat"])});
   const lw=W.person({top:"suit",shirt:0x22252c,shirt2:0xf2f2f2,tie:0x7a1020,pants:0x22252c,hairStyle:"slick",hair:0x1a1a1a,glasses:true,skin:ri(0,3),height:1.02});
-  cl.position.set(-.8,0,GATE_IN);lw.position.set(.8,0,GATE_IN);W.scene.add(cl);W.scene.add(lw);
+  real(cl,"client");real(lw,"lawyer");cl.position.set(-.8,0,GATE_IN);lw.position.set(.8,0,GATE_IN);W.scene.add(cl);W.scene.add(lw);
   const to=[P(0,-13.5),P(-3.5,-17),P(-5.2,-21.6)];
   G.lawyer={name,amt,cl:{mesh:cl,path:toAisle(-.8,GATE_IN,IN).concat([P(IN,-11)],to),speed:1.4},lw:{mesh:lw,path:toAisle(.8,GATE_IN,IN).concat([P(IN,-11.5)],to.map(p=>P(p.x+.9,p.z))),speed:1.4},state:"in",t:0};
   say3(`⚖️ ${name} is back. With a lawyer. They're heading for your office.`,"#ffb070");Sfx.alert&&Sfx.alert();
@@ -848,7 +860,7 @@ function dateStart(){
   [bag,can].forEach(o=>{W.scene.add(o);G.date.objs.push(o)});
   // Frenchy, face against the glass
   const fl=Object.assign({hairStyle:"short",top:"shirt",shirt:0x3a5a9a,pants:0x2a2a35,skin:1,hair:0x2a1a10,tie:0x202020,badge:true},CREW_LOOKS.Frenchy||{});
-  const fr=W.person(fl);fr.position.set(6.0,0,-13.6);fr.rotation.y=Math.PI;fr.visible=false;W.scene.add(fr);G.date.fr=fr;G.date.objs.push(fr);
+  const fr=W.person(fl);fr.position.set(6.0,0,-13.6);fr.rotation.y=Math.PI;fr.visible=false;W.scene.add(fr);{const f=G.sales.find(x=>x.def.name==="Frenchy");if(f)f.mesh.visible=false}if(window.HumanKit)HumanKit.attach(fr,"Frenchy",W.carEnv);G.date.fr=fr;G.date.objs.push(fr);
   G.px=6.3;G.pz=-21;G.yaw=0;G.pitch=0;G.yaw=Math.atan2(6.1-G.px,-16.2-G.pz)+Math.PI;
   titleCard("AFTER CLOSING","Tiffany's waiting on the sofa");Sfx.ambient&&Sfx.ambient(false);lockMouse();
 }
@@ -880,7 +892,6 @@ function dateEnd(){
 // under cost unless you take over the deal (E while they're at the desk). Sam and Andres oversell and scare her off.
 // Vanessa treats her like any other customer.
 // Your own VRoid models go in models/customer-1.vrm, -2, -3 (adult women only).
-const BOMB_MODELS=[1,2,3].map(n=>[`models/customer-${n}.vrm`,`models/customer-${n}.b64.txt`]);   // .vrm on GitHub Pages, packed .b64.txt on the artifact host
 const BOMB_GIVERS=["Frenchy","Riccardo","Juanny"],BOMB_UPSELL=["Sam","Andres"];
 const BOMB_DROOL={Frenchy:["Mademoiselle. Welcome to ze most romantic car lot in America.","Ooh la la. I mean. Bonjour. Cars. We have cars."],
   Vanessa:["Hi. I'm Vanessa. Ignore the men. All of them. What are you driving now?","Welcome. Give me one second, I need to close a few of these mouths."],
@@ -905,7 +916,7 @@ function spawnKids(c){
   const n=Math.random()<.5?2:3;c.kids=[];
   for(let i=0;i<n;i++){const f=Math.random()<.5;
     const m=W.person({sex:f?"f":"m",top:"tee",shirt:pick(COLORS),pants:pick([0x30343c,0x2a3a5a,0x5a4a8a,0x8a3a3a]),hairStyle:pick(f?["ponytail","bob","curly"]:["short","messy","curly"]),hair:pick(HAIRS),skin:ri(0,3),height:.5,bigHead:1.3,bottom:f&&Math.random()<.5?"skirt":"pants"});
-    const p=c.mesh.position;m.position.set(p.x+rnd(-1,1),0,p.z+rnd(-.5,.5));W.scene.add(m);
+    m.userData.tall=.8+Math.random()*.12;real(m,f?"kid1":pick(["kid2","kid3"]));const p=c.mesh.position;m.position.set(p.x+rnd(-1,1),0,p.z+rnd(-.5,.5));W.scene.add(m);
     const k={mesh:m,c,name:pick(KID_NAMES.filter(x=>!c.kids.some(o=>o.name===x))),ang:Math.random()*6.3,spd:rnd(1.6,2.6)*(Math.random()<.5?1:-1),ph:Math.random()*6,state:"follow"};
     c.kids.push(k);G.kids.push(k)}
   c.chaosAt=G.t+rnd(10,18);say3(`🧒 ${c.u.name} brought the kids. ${n===2?"Both":"All three"} of them.`,"#ffd6a0");
@@ -1213,7 +1224,7 @@ const BOB_HI=[0,["Miguel! Why is your face on my dumpster?","Miguel! Numbers! I 
   ["MIGUEL. My cousin could do this job. My cousin is a ferret.","I'm not mad. I'm disappointed. And mad.","Every car on this lot is costing me money. Including you."]];
 BOB_HI[3]=BOB_HI[2];
 function spawnBob(stay){
-  const m=W.person({build:"fat",top:"hawaii",shirt:0xd84a2a,shirt2:0xffe0a0,pants:0x34363c,skin:0,hair:0x9a9a9a,hat:"cap",hatColor:0xb01010,beard:true,height:1.08,glasses:"sun",chain:true,age:true});
+  const m=W.person({build:"fat",top:"hawaii",shirt:0xd84a2a,shirt2:0xffe0a0,pants:0x34363c,skin:0,hair:0x9a9a9a,hat:"cap",hatColor:0xb01010,beard:true,height:1.08,glasses:"sun",chain:true,age:true});real(m,"bob");
   const tag=W.sprite("BOB (owner)","#fff","rgba(150,0,0,.75)");tag.position.y=2.25;m.add(tag);
   m.position.set(0,0,GATE_IN);W.scene.add(m);
   G.owner={mesh:m,path:[P(0,13),P(0,LANE_Z)],speed:1.3,ph:0,until:G.t+stay};G.ownerSeen=true;
@@ -1525,12 +1536,13 @@ function quit(){hidePause();save();Sfx.ambient(false);showTitle()}
 // ---------- boot ----------
 function boot(){
   canvas=el("gl");
-  { const go=()=>VRMKit.prefetch([RECEP_MODELS.slice(0,2)].concat(BOMB_MODELS));if(window.VRMKit)go();else addEventListener("vrmkit-ready",go,{once:true}); }
+  { const go=()=>VRMKit.prefetch([RECEP_MODELS.slice(0,2)]);if(window.VRMKit)go();else addEventListener("vrmkit-ready",go,{once:true}); }
   try{W=World.create(canvas)}catch(e){
     el("title").innerHTML=`<div class=titlebox><h1>Bargain Bob's Auto Mart</h1><p>This game needs WebGL, and your browser couldn't start it. Try Chrome, Edge or Firefox with hardware acceleration on.</p></div>`;
     el("title").style.display="flex";return false;
   }
   { const go=()=>HumanKit.prefetch(S?S.crew.map(c=>c.name):["Juanny","Andres","Vanessa"],W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true}); }
+  prefetchCast(["grandma","mom","hungry","glam"]);
   // Miguel himself: his photo for a face, and a head to match his ego
   G.miguel=W.person(W.MIGUEL_LOOK());
   W.scene.add(G.miguel);

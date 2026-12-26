@@ -48,4 +48,6 @@ By default customers run on built-in rules. Claude can play them instead: it und
 | `js/pc.js` | The office computer |
 | `js/audio.js` | Synthesized sound |
 | `models/crew/` | People and motion capture from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, licence inside) |
+| `models/people/` | Realistic customers, kids, Bob and Dale, also Microsoft Rocketbox (MIT, licence inside) |
+| `models/cars/` | Cars from [Project Chrono](https://github.com/projectchrono/chrono) (BSD-3), a CC0 pickup by lsulta and a CC BY 4.0 hatchback by JShep1 (licences inside) |
 | `lib/three.min.js` | three.js r158 |

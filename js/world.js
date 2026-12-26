@@ -486,7 +486,7 @@ function wheel(g,M2,x,y,z,r,c,side,chromeRims){
   w.traverse(m=>{if(m.isMesh)m.castShadow=true});
   return w;
 }
-function buildCar(c){
+function simpleCar(c){
   const o=SPEC[c.body],g=new THREE.Group(),h=o.L/2,F=h+.07,SW=o.W/2,M2=carMats(),feats=c.feats||[];
   const col=PAINT[(c.id*7+c.year)%PAINT.length],wear=Math.max(0,(70-c.cond)/70);
   const paint=new THREE.MeshPhysicalMaterial({color:col,metalness:.45,roughness:.3+wear*.4,clearcoat:1-wear,clearcoatRoughness:.08+wear*.4,envMap:M2.env,envMapIntensity:1.1-wear*.6});
@@ -561,6 +561,21 @@ function buildCar(c){
   mergeChildren(g,[bumper,pm,sh]);
   g.traverse(m=>{if(m.isMesh)m.receiveShadow=false});
   g.userData={tagTex:t,tagCanvas:t.image,price:c.price,len:o.L,bumper};
+  return g;
+}
+// The realistic car (js/cars.js) with Bob's price paper on the windshield, put into group g.
+function realCar(g,c){
+  const M2=carMats(),add=m=>{g.add(m);return m},pick=n=>PAINT[n%PAINT.length],r=CarKit.fill(g,c,{col:pick(c.id*7+c.year),col2:pick(c.id*3+5),env:M2.env});
+  M2.under=M2.under||new THREE.MeshBasicMaterial({map:tex(128,256,(g,w,h)=>{g.filter="blur(9px)";g.fillStyle="rgba(0,0,0,.88)";g.beginPath();g.roundRect(20,22,w-40,h-44,16);g.fill()}),transparent:true,depthWrite:false});
+  const sh=add(new THREE.Mesh(new THREE.PlaneGeometry(r.W*1.25,r.len*1.14),M2.under));sh.position.y=.015;sh.rotation.x=-Math.PI/2;sh.renderOrder=-1;
+  const t=new THREE.CanvasTexture(priceCanvas(c.price)),pm=add(new THREE.Mesh(new THREE.PlaneGeometry(.54,.34),new THREE.MeshBasicMaterial({map:t}))),n=new THREE.Vector3(...r.paper[1]);
+  pm.position.set(...r.paper[0]).multiply(r.scale).addScaledVector(n,.035);pm.lookAt(pm.position.clone().add(n));pm.renderOrder=2;
+  g.userData={tagTex:t,tagCanvas:t.image,price:c.price,len:r.len,bumper:r.bumper,real:true};return g;
+}
+function buildCar(c){
+  const K=window.CarKit;if(K&&K.ready(c))return realCar(new THREE.Group(),c);
+  const g=simpleCar(c);
+  if(K)K.load(c).then(()=>{const old=g.children.slice(),price=g.userData.price;old.forEach(m=>{if(m.isMesh){m.geometry.dispose();g.remove(m)}});g.rotation.x=g.rotation.z=0;realCar(g,c);updateTag(g,price)}).catch(e=>console.warn("car",e));
   return g;
 }
 function updateTag(g,price){
