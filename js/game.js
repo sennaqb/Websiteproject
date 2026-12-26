@@ -89,17 +89,6 @@ function syncCars(){
   });
 }
 const carSlot=id=>G.cars[id]?G.cars[id].slot:-1;
-// What each salesperson says when they hand a deal to Miguel, and how they sound ([pitch, rate]).
-const CREW_LINES={
-  Frenchy:["Miguel, look at this sky. How is anybody supposed to sell a car under this sky.","This one's all yours, boss. I'm gonna go stare at the clouds and think about my life.","The sky's so bleak today, man. I couldn't close a car door, let alone this one."],
-  Andres:["LADIES AND GENTLEMEN, THE GREATEST CLOSER IN THE HISTORY OF CARS. MIGUEEEEL!","Boss, you're a legend. You're a god. Go get 'em. I'll be right here. Being short.","This is it, Miguel. This is your Super Bowl. I told my mom about you."],
-  Sam:["Intel: they like cars. That's all I got. Good luck.","Heads up, boss. I think they're a Scorpio. Use that.","They said they're looking for a car. Verified it myself. You're welcome."],
-  Riccardo:["Miguel, my friend, I have softened them like butter. Now you spread.","Bellissimo. They're ready. Or they're about to leave. One of the two."],
-  Mario:["It's-a you, Miguel! Sorry. I always wanted to say that.","I've got nothing, boss. I tried my best. My best is not good."],
-  Juanny:["¡Jefe! ¡No entiendo nada de lo que dice este señor! ¡Ayúdame, por favor!","Le dije que el carro es muy bonito. Creo que se enojó. Te toca a ti, Miguel.","Miguel, este cliente habla muy rápido. Yo solo sonreí y dije que sí a todo."]
-};
-const CREW_KVOICE={Frenchy:"bm_lewis",Andres:"am_puck",Sam:"am_michael",Riccardo:"bm_george",Mario:"am_adam"};
-const CREW_VOICES={Frenchy:[.75,.86],Andres:[1.45,1.25],Sam:[.95,1],Riccardo:[1,1.05],Mario:[1.2,1.12],Juanny:[1.3,1.3]};
 // The posters get harder to ignore as the days go by.
 function posterGag(){
   const d=S.day;
@@ -107,25 +96,20 @@ function posterGag(){
   if(d<=6)return pick(["Bro, there's like forty of you in there.","Why is your face on the dumpster, man?","I counted. You're on thirty-six posters. Thirty-six."]);
   return pick(["Is this a cult? Are you the leader? Blink if you need help.","My kid has nightmares about your posters now. Thanks.","Do you print those yourself? Be honest."]);
 }
-// How specific salespeople look, whatever desk they sit at.
-const CREW_LOOKS={
-  Frenchy:{height:1.09,hat:"beret",hatColor:0x111111,top:"stripes",shirt:0xf2f2f2,shirt2:0x1a2a6a,mustache:true,hairStyle:"short",glasses:false,beard:false},
-  Andres:{hairStyle:"bald",beard:false,glasses:false,height:.86,build:"fat"},
-  Sam:{hairStyle:"short",goatee:true,beard:false,glasses:false,height:.98,build:"muscle"},
-  Juanny:{hairStyle:"slick",mustache:true,beard:false,glasses:false,skin:1,height:.96},
-  Riccardo:{hairStyle:"slick",chain:true,tie:null,top:"shirt",beard:false,stubble:true,glasses:false},
-  Mario:{hat:"cap",hatColor:0xc01010,mustache:true,beard:false,glasses:false,build:"fat",height:.94}};
 function spawnCrew(){
-  G.sales.forEach(s=>W.scene.remove(s.mesh));G.sales=[];
+  G.sales.forEach(s=>{W.scene.remove(s.mesh);if(s.desk)W.scene.remove(s.desk)});G.sales=[];
   S.crew.forEach((d,i)=>{
     if(offToday(d))return;   // approved day off: their desk sits empty
     const home=P(W.desks[i],-18.6);
-    const look=Object.assign({hairStyle:["short","short","curly","bald"][i%4],glasses:i===2,beard:i===3,height:[1,.97,1.04,.99][i%4],top:"shirt"},CREW_LOOKS[d.name]);
-    const m=W.person(Object.assign({shirt:d.shirt,pants:0x2a2a35,skin:d.skin,hair:0x2a1a10,cap:0x333333,tie:0x202020,badge:true,hd:true,name:d.name},look));m.userData.tagged=true;
+    const cp=CREWP[d.name]||{},m=W.person(Object.assign({top:"shirt",shirt:d.shirt,pants:0x2a2a35,skin:d.skin,hair:0x2a1a10,hd:!cp.f,name:d.name},CREW_LOOKS[d.name])),mu=m.userData;mu.tagged=true;
+    mu.gait=cp.gait;mu.talkAmp=cp.talkAmp;mu.habit=cp.habit;
+    if(cp.prop&&mu.armR.userData.fa){const pr=W.crewProp(cp.prop);pr.position.set(...cp.propAt);pr.visible=false;mu.armR.userData.fa.add(pr);mu.prop=pr}
+    if(cp.human){const go=()=>HumanKit.attach(m,d.name,W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true})}
+    const desk=W.crewDesk(d.name,cp.title||"Sales",cp.desk);desk.position.set(W.desks[i],0,-20);W.scene.add(desk);
     m.position.set(home.x,0,home.z);m.rotation.y=Math.PI;
     const mv=motive(d),tag=W.sprite(d.name+(mv>0?" 🔥":mv<0?" 😒":""),"#fff",mv>0?"rgba(20,90,30,.7)":mv<0?"rgba(90,30,20,.7)":"rgba(0,0,0,.55)");tag.position.y=2.15;m.add(tag);
     W.scene.add(m);
-    G.sales.push({def:d,mesh:m,tag,path:[],speed:2.1,state:"idle",cust:null,home,ph:i,deals:0,gross:0});sitAtDesk(G.sales[G.sales.length-1]);
+    G.sales.push({def:d,mesh:m,tag,desk,good:0,bad:0,path:[],speed:2.1,state:"idle",cust:null,home,ph:i,deals:0,gross:0});sitAtDesk(G.sales[G.sales.length-1]);
   });
 }
 // Something to look at behind the title: a stocked lot. Real inventory replaces it when a game starts.
@@ -172,7 +156,7 @@ function startShift(){
   if(S.day===1){G.wiggleAt=rnd(110,150);G.evAt=170;G.forceEv="dale";G.ownerSeen=false;G.bobAt=250}
   if(S.day===2){G.evAt=rnd(70,95);G.forceEv="lawyer"}
   G.stats={p0:S.profit,front0:S.front,back0:S.back,sp:0,spGross:0,mgr:0,mgrGross:0,lost:0,comm:0,cave:0,timeouts:0,released:0,wasted:0};
-  G.sales.forEach(s=>{s.deals=0;s.gross=0;s.drift=driftTime(s)*rnd(.9,1.6)});
+  G.banterAt=rnd(20,45);G.sales.forEach(s=>{s.deals=0;s.gross=0;s.good=s.bad=0;s.moment="";s.drift=driftTime(s)*rnd(.9,1.6)});
   const n=S.cust.length;
   G.cust=S.cust.map((u,i)=>({u,mesh:null,path:[],speed:1.5,state:"wait",arrive:(i+.3)*(SHIFT_SECONDS*.8/n)+Math.random()*6,pat:0,patMax:45,sp:null,ph:Math.random()*6}));
   W.setOpen(true);Sfx.chime();
@@ -293,7 +277,7 @@ function tier(c){
 function customerWalks(c,msg,rep){
   const t=tier(c);c.u.done=true;c.u.msg="Walked away.";
   if(t==="hopeless"){G.stats.wasted++;say3(`${c.u.name} drifted off. No loss, they were never buying.`,"#bbb")}
-  else{G.stats.lost++;S.rep=Math.max(0,S.rep-rep);say3(msg,"#f88");Sfx.lose()}
+  else{G.stats.lost++;S.rep=Math.max(0,S.rep-rep);say3(msg,"#f88");Sfx.lose();if(c.sp)crewReact(c.sp,"blew",1200)}
   finishLeave(c,false);
 }
 function stall(c){
@@ -315,7 +299,7 @@ function spSale(c,price,why){
   const rec=G.sales.find(s=>s===sp);if(rec){rec.deals++;rec.gross+=front-com}if(sp)tally("sold",sp.def.name);
   say3(`${sp.def.name} ${why==="cave"?"caved and sold":"sold"} the ${label(car)} for ${$f(price)}: ${front<0?"lost ":""}${$f(Math.abs(front))} gross`,front>=300?"#9f9":front>=0?"#fd8":"#f88");
   popup(`${sp.def.name} ${front-com<0?"-":"+"}${$f(Math.abs(front-com))}`,c.mesh.position,front-com>=300?"#8dffa8":front-com>=0?"#ffe08a":"#ff8a8a");
-  Sfx.cash();syncCars();startDelivery(c);
+  Sfx.cash();syncCars();startDelivery(c);if(sp)crewReact(sp,"sold",1200);
 }
 // A sold car leaves the lot under its new owner, so take its mesh out of the lot's bookkeeping now.
 function claimCar(c){const o=G.cars[c.u.car];if(o){c.carMesh=o.mesh;c.carSlot=o.slot;delete G.cars[c.u.car]}}
@@ -402,7 +386,7 @@ function stepTestDrive(c,dt){
   c.mesh.position.copy(m.position);c.sp.mesh.position.copy(m.position);   // they're in the car
 }
 function resolveWork(c){
-  const sp=c.sp,u=c.u,mv=motive(sp.def),d=Object.assign({},sp.def,{skill:Math.max(.05,Math.min(.95,sp.def.skill+mv*.2)),cave:Math.max(0,Math.min(.9,sp.def.cave-mv*.1))}),t=tier(c),car=carOf(c),r=Math.random()-(c.tdBonus||0)+(c.kidHit||0);   // a good test drive helps, a disaster hurts
+  const sp=c.sp,u=c.u,mv=motive(sp.def),d=Object.assign({},sp.def,{skill:Math.max(.05,Math.min(.95,sp.def.skill+mv*.2+(sp.def.learned||0)*.01+(pepped(sp.def)?.05:0))),cave:Math.max(0,Math.min(.9,sp.def.cave-mv*.1))}),t=tier(c),car=carOf(c),r=Math.random()-(c.tdBonus||0)+(c.kidHit||0)+(c.did?c.did.good?-.1:.1:0);   // a good test drive helps, a disaster hurts
   if(u.bomb&&!c.bombDone){c.bombDone=true;const n=sp.def.name;
     if(BOMB_GIVERS.includes(n)){const p=Math.max(100,Math.round(car.cost*rnd(.82,1.02)/50)*50);
       tally("give",n);say3(`🤤 ${n} basically gave the ${car.model} to ${u.name}. ${pick(["He got her number. It's a Domino's.","She winked. That's all it took.","He threw in his own watch.","He's calling it 'relationship pricing'."])}`,"#ff7ab8");spSale(c,p,"cave");return}
@@ -427,7 +411,7 @@ function sim(dt){
   // only as many customers as the crew can greet, plus one, so nobody stands around ignored
   const onLot=G.cust.filter(c=>c.mesh&&!["gone","wait","delivery","leave","pass"].includes(c.state)).length;
   G.cust.forEach(c=>{if(c.state==="wait"&&G.t>=c.arrive){if(!c.bus&&onLot>=Math.max(2,G.sales.length+1))c.arrive=G.t+3+Math.random()*4;else spawn(c)}});
-  stepBob(dt);stepWiggle();stepDrives(dt);stepMinis(dt);stepEvents(dt);stepDayOff();stepKids(dt);
+  stepBob(dt);stepBanter(dt);stepWiggle();stepDrives(dt);stepMinis(dt);stepEvents(dt);stepDayOff();stepKids(dt);
   G.cust.forEach(c=>{
     if(!c.mesh||c.state==="gone"||c.state==="talk")return;
     const arrived=stepNpc(c,dt,["working","stuck","greet"].includes(c.state));
@@ -450,7 +434,7 @@ function sim(dt){
         if(c.timer>(G.rain?28:40)&&!c.sp)customerWalks(c,`${c.u.name} left. Nobody helped them.`,.5);
         break}
       case"greet":
-        if(c.u.bomb&&!c.drooled&&c.sp){c.drooled=true;popup("🤤",c.sp.mesh.position,"#ff7ab8");crewSay(c.sp,pick(BOMB_DROOL[c.sp.def.name]||["Wow. I mean. Hello. Welcome. To the cars."]))}   // a quick hello at the car, then inside to the desk
+        if(c.u.bomb&&!c.drooled&&c.sp){c.drooled=true;if(c.sp.def.name!=="Vanessa")popup("🤤",c.sp.mesh.position,"#ff7ab8");crewSay(c.sp,pick(BOMB_DROOL[c.sp.def.name]||["Wow. I mean. Hello. Welcome. To the cars."]))}   // a quick hello at the car, then inside to the desk
         c.greet-=dt;if(c.greet<=0){c.state="todesk";c.speed=1.5;c.path=routeToDesk(c);c.sp.state="todesk";c.sp.speed=1.8;c.sp.path=routeSalesToDesk(c.sp)}break;
       case"todesk":
         if(arrived&&!c.sp.path.length){
@@ -458,6 +442,7 @@ function sim(dt){
           c.state="working";c.sp.state="work";c.work=c.tdDone?rnd(5,8):rnd(10,16);c.work0=c.work;
         }break;
       case"working":c.work-=dt;
+        if(!c.did&&!c.u.bomb&&c.sp&&c.work<(c.tdDone?c.work0*.62:c.work0*.42))crewMoment(c);
         if(!c.tdDone&&!c.tdNo&&c.work<c.work0*.55){if(Math.random()<.36&&startTestDrive(c))break;c.tdNo=true}
         if(c.work<=0)resolveWork(c);break;
       case"td_walk":
@@ -575,7 +560,7 @@ const RECEP_LOOKS=[{file:"receptionist"},
     "Laundromat ate my blouse. Bob said 'dress code is whatever sells cars'. So. Here we are.",
     "My outfit's in the dryer. The dryer is in my car. My car is in the shop. Don't ask.",
     "Laundry day. Frenchy has asked me four times if I'm 'going to ze beach'. I'm going to HR. I'm HR.",
-    "Yes, it's a bikini. Yes, my clothes are in the wash. No, Mario, I don't need your jacket. It smells like meatballs.",
+    "Yes, it's a bikini. Yes, my clothes are in the wash. No, Riccardo, I don't need your jacket. It smells like four colognes.",
     "The washer flooded my apartment, so this is what I've got. Bob's calling it 'Summer Savings Event'. It's November.",
     "Different bikini, same broken washer. Don't say anything, Miguel.","I own four bikinis and zero working washing machines. Make of that what you will."]}];
 const laundryDay=d=>{if(d<2)return false;if(d===2)return true;let h=Math.imul(d^0x5bd1e995,374761393);h=Math.imul(h^h>>>13,1274126177);h^=h>>>16;return (h>>>0)/4294967296<.3};
@@ -593,7 +578,7 @@ const RECEP_JOKES=["Bob asked me to answer the phone 'Bargain Bob's, how can I l
 const RECEP_OUTFITS=[{name:"office",top:0xffffff,shade:0xc9ccd8,skirt:0x1d2747,shoes:0x111111,flare:.06,length:.06,line:"White blouse, navy skirt. Bob says it's 'the dealership look'. Bob wears cargo shorts."},
   {name:"red",top:0xc8203c,shade:0x7a1024,skirt:0xb81630,shoes:0x111111,flare:.08,length:.07,line:"Red dress day! Studies say red sells cars. I made that study up. It works anyway."},
   {name:"plaid",top:0x26262e,shade:0x121216,skirt:"plaid",shoes:0x2a1a12,line:"Plaid Wednesday. Don't tell Frenchy it's Wednesday, he gets weird."},
-  {name:"pink",top:0xff9ccc,shade:0xc8689a,skirt:0xf2efe8,shoes:0xf2efe8,flare:.06,length:.06,line:"Pink top, white skirt. Mario said I look like a strawberry milkshake. I'm choosing to take that as a compliment."},
+  {name:"pink",top:0xff9ccc,shade:0xc8689a,skirt:0xf2efe8,shoes:0xf2efe8,flare:.06,length:.06,line:"Pink top, white skirt. Sam said I look like a strawberry protein shake. I'm choosing to take that as a compliment."},
   {name:"black",top:0x18181c,shade:0x0c0c0e,skirt:0x18181c,shoes:0x111111,flare:.06,length:.07,line:"All black. Not for a funeral. Yet. Depends how the numbers look today."}];
 const recepOutfit=()=>RECEP_OUTFITS[((S?S.day:1)-1)%RECEP_OUTFITS.length];
 function makeRecep(){
@@ -725,7 +710,7 @@ function sendTiffany(){
   G.walks--;const p=G.recep.mesh.position;
   G.lotWalk={path:[P(-5.9,-14.5),P(-5.9,-16.2),P(0,-15.8),P(0,-12.5),P(0,0),P(-17,0),P(-17,13),P(17,13),P(17,0),P(0,0),P(0,-12.5),P(0,-15.8),P(-5.9,-16.2),P(-5.9,-14.5),P(p.x,p.z)],seen:new Set(),home:{x:p.x,z:p.z}};
   say3(`💁 Tiffany is walking the lot (${G.walks} left today). Watch the men stand up straighter.`,"#ffc8e8");
-  recepSay(pick(["Fine. I'll go be 'customer engagement'. Again.","Walking the lot. If Frenchy follows me, he's fired.","Okay, I'm going out there. Somebody watch the phone. Not Mario."]),true);
+  recepSay(pick(["Fine. I'll go be 'customer engagement'. Again.","Walking the lot. If Frenchy follows me, he's fired.","Okay, I'm going out there. Somebody watch the phone. Not Andres."]),true);
 }
 function stepLotWalk(dt){
   const w=G.lotWalk;if(!w||!G.recep)return;const m=G.recep.mesh,u=m.userData,p=w.path[0];
@@ -744,7 +729,7 @@ const OFF_ASKS={Frenchy:"Boss, tomorrow is ze Brie Festival. It's very important
   Sam:"Hey, uh, can I get tomorrow off? It's my goatee's birthday. Five years. We're doing a whole thing.",
   Andres:"Can I have tomorrow? My kid's graduating. From preschool. I'm not crying, you're crying.",
   Riccardo:"I need tomorrow off. Court date. Totally unrelated to the car thing. Different car thing.",
-  Mario:"My mom's got her colonoscopy tomorrow. I'm driving. She says I'm also holding her hand. Can I go?",
+  Vanessa:"I'm taking tomorrow off. This isn't a request, it's a calendar invite. Please click accept.",
   Juanny:"Jefe... ¿mañana libre? Es el cumpleaños de mi abuela. Cumple cien años. Hay mariachis."};
 const motive=d=>{const m=S.mot&&S.mot[d.name];if(!m)return 0;if(m.boost===S.day)return 1;if(m.sulk>=S.day)return -1;return 0};
 const offToday=d=>!!(S.mot&&S.mot[d.name]&&S.mot[d.name].off===S.day);
@@ -775,7 +760,7 @@ const FL_LINES=[["Are you a 2004 Corolla? Because you're reliable and I'd never 
   ["Want to see my commission check? I laminated it.",-2],["I'm the manager, so technically I'm your boss. Is that... hot?",-3]];
 const FL_REPLY={good:["Smooth, Miguel. Did Frenchy write that for you?","Okay... that one was actually good. Don't let it go to your head.","Fine. You get one point. One.","Zero percent APR? You'd lose money on me."],
   meh:["That's so cheesy it should come with crackers.","I'm going to pretend I didn't hear that. But I heard it.","Cute. In a sad, golden-retriever way."],
-  bad:["Miguel. No.","That's the worst line I've heard since Mario's meatball.","I'm HR. I'm writing this down. I'm also laughing at you.","Please never say that again. Not to me. Not to anyone."]};
+  bad:["Miguel. No.","That's the worst line I've heard since Riccardo's laminated check.","I'm HR. I'm writing this down. I'm also laughing at you.","Please never say that again. Not to me. Not to anyone."]};
 const FL_LEVELS=[[4,"💘 Tiffany likes you. She'll slip you customers' budgets when you chat (E)."],[8,"💘 Tiffany's sweet on you. She'll leave you a coffee every morning."],
   [13,"💘 Tiffany's got your back. Next time Bob catches you slipping, she'll cover for you."],[18,"💘 Tiffany's head over heels. She waves at you first now."],[20,"💘 Tiffany's all in. Stick around after closing tonight."]];
 function tiffAff(d,quiet){const t=TF(),was=t.aff;t.aff=Math.max(0,Math.min(20,t.aff+d));
@@ -891,13 +876,14 @@ function dateEnd(){
   G.phase="prep";G.dateDone=true;window.ach&&ach("date");titleCard("💘","Same time tomorrow");setTimeout(finish,2600);
 }
 // ---------- head-turner customers ----------
-// About 1 in 10 customers is a head-turner. Frenchy, Mario, Riccardo and Juanny melt and give the car away at or
+// About 1 in 10 customers is a head-turner. Frenchy, Riccardo and Juanny melt and give the car away at or
 // under cost unless you take over the deal (E while they're at the desk). Sam and Andres oversell and scare her off.
+// Vanessa treats her like any other customer.
 // Your own VRoid models go in models/customer-1.vrm, -2, -3 (adult women only).
 const BOMB_MODELS=[1,2,3].map(n=>[`models/customer-${n}.vrm`,`models/customer-${n}.b64.txt`]);   // .vrm on GitHub Pages, packed .b64.txt on the artifact host
-const BOMB_GIVERS=["Frenchy","Mario","Riccardo","Juanny"],BOMB_UPSELL=["Sam","Andres"];
+const BOMB_GIVERS=["Frenchy","Riccardo","Juanny"],BOMB_UPSELL=["Sam","Andres"];
 const BOMB_DROOL={Frenchy:["Mademoiselle. Welcome to ze most romantic car lot in America.","Ooh la la. I mean. Bonjour. Cars. We have cars."],
-  Mario:["Mamma mia. I mean, welcome! You look like you need a car. Or a husband. I'm both.","Hi! Hello! I'm Mario! Single! Sells cars!"],
+  Vanessa:["Hi. I'm Vanessa. Ignore the men. All of them. What are you driving now?","Welcome. Give me one second, I need to close a few of these mouths."],
   Riccardo:["Well, well, well. Riccardo, at your service. Have you ever seen a laminated commission check?","Welcome. Let's find you something as fast as you are good-looking."],
   Juanny:["¡Dios mío! ¡Bienvenida! ¡Bienvenida!","Hola, hola, hola... ¿quieres un carro? ¿Quieres TODOS los carros?"],
   Sam:["Hi! Okay! So! You're gonna want the full protection package. Trust me.","Welcome! Let me show you our premium undercoating. And myself."],
@@ -969,22 +955,54 @@ function kidsToTiffany(c){
 // ---------- the crew gets distracted by Tiffany ----------
 // An idle salesperson drifts over to the reception desk to flirt. While they're there they don't greet anyone,
 // so customers on the lot go unhelped. Walk over and press E to send them back. Some are worse than others.
-const FLIRT_RATE={Frenchy:.55,Riccardo:.7,Mario:.8,Juanny:.85,Sam:1,Andres:1.15};
+const FLIRT_RATE={Frenchy:.55,Riccardo:.7,Vanessa:1.3,Juanny:.85,Sam:1,Andres:1.15};
 const FLIRT={Frenchy:[["Tiffany, mon chéri. Your eyes are like two headlights on a 2004 Peugeot.","Frenchy, they don't sell those in America."],["In France, we would call you 'magnifique'. Here I call you 'the reason I come to work'.","You come to work for the free coffee, Frenchy."]],
   Sam:[["So, uh... you a goatee person?","I'm a 'people who sell cars' person, Sam."],["I sold a car last week. Well. I almost sold a car.","Wow. Almost. Be still my heart."]],
   Andres:[["I'm not short. I'm fuel efficient.","Okay, Andres."],["Want to see me reach the top shelf? I'm gonna need a chair.","Please don't stand on my chair again."]],
   Riccardo:[["Tiffany. You want to see my commission check? I laminated it.","It's for forty-one dollars, Riccardo."],["My cousin says I look like a young Al Pacino.","Your cousin needs glasses."]],
-  Mario:[["You know, my mom says I'm a catch.","Your mom calls here every day, Mario. She says you left the stove on."],["I brought you a meatball. Just one. It's a big one.","...Thank you, Mario. I think."]],
+  Vanessa:[["Tiffany, between us, who here is actually qualified?","You're standing next to her."],["I'm forming a women's leadership committee. It's you and me. You're also taking the minutes.","I'll bring snacks. That's my leadership."]],
   Juanny:[["Tiffany, eres más bonita que un Camry con cero millas.","Gracias? I think? Is that a car thing?"],["¿Quieres ir a comer tacos después del trabajo?","I don't know what you said but I heard tacos, and yes."]]};
 // Laundry days (she's in the bikini): the crew turns it up. Three tries each, and they hang around longer.
 const FLIRT_BIKINI={Frenchy:[["Tiffany. Ze laundry gods have smiled on me today.","They're about to frown on you, Frenchy."],["In France, zis is called 'business casual'.","In America it's called 'my washer broke'."],["Shall I hold ze sunscreen? For safety?","There's no sun. We're indoors. Go sell a car."]],
   Sam:[["So, uh, I washed my car today too. We have that in common.","We have nothing in common, Sam."],["Nice, uh... weather. In here. Today.","We're indoors, Sam."],["I could give you a ride to the laundromat. In a car I haven't sold.","I'll take the bus."]],
   Andres:[["From down here, you look like a giant golden goddess.","From up here, you look like you have a customer waiting."],["I'm on the lifeguard list at my apartment pool.","The pool's been drained since 2019, Andres."],["Want me to stand guard? I'm small, but I'm loud.","You're both. Go."]],
   Riccardo:[["Tiffany. I'm not saying it's fate that your laundry broke. But it's fate.","It's a broken washer, Riccardo."],["You know, I own a boat. Well. A raft. It's a pool float.","Is it a flamingo?","It's a flamingo."],["I'd buy a car from you right now. Full sticker.","You work here, Riccardo."]],
-  Mario:[["Mamma mia. I'm calling my mother to tell her about this.","Please do not call your mother about this."],["I brought you a towel. And a meatball. Beach essentials.","...Leave the towel. Take the meatball."],["You know I'm single, right?","Everyone knows, Mario. Your mom put it on the sign."]],
+  Vanessa:[["Tiffany. Is that the dress code now? Because I just bought four blazers.","It's laundry day. Keep the blazers."],["Every man in this building has walked into a door today.","Frenchy did it twice. I don't think the second one was me."],["Want my jacket?","Yes. Finally, a normal person. Thank you."]],
   Juanny:[["¡Ay, Tiffany! ¡Hoy es día de playa!","I don't know what that means but no."],["¿Necesitas una toalla? ¿Un café? ¿Un esposo?","I caught 'café'. Yes. Black."],["Mi corazón está en la lavandería también.","Okay, sweetie. Go back to your desk."]]};
-const BACK={Frenchy:"I was only asking about ze... stapler.",Sam:"I was just checking the sign-in sheet, boss.",Andres:"She asked me to reach something. Okay, she didn't.",Riccardo:"Networking, boss. It's called networking.",Mario:"I'm going, I'm going.",Juanny:"Sí, jefe, sí, sí."};
+const BACK={Frenchy:"I was only asking about ze... stapler.",Sam:"I was just checking the sign-in sheet, boss.",Andres:"She asked me to reach something. Okay, she didn't.",Riccardo:"Networking, boss. It's called networking.",Vanessa:"We were in a meeting. It had an agenda. Fine.",Juanny:"Sí, jefe, sí, sí."};
 const driftTime=s=>rnd(35,70)*(FLIRT_RATE[s.def.name]||1)*(recepLook().event?.5:1);   // Beach Day: twice as bad
+// ---------- the crew's personalities (cast list in crew.js) ----------
+const pepped=d=>d.pep===S.day;
+const near=(s,r)=>Math.hypot(s.mesh.position.x-G.px,s.mesh.position.z-G.pz)<r;
+// Partway through every desk deal they do the one thing they're good at, or the one thing they always ruin.
+// It sticks: it shifts their own odds, and Miguel inherits it on a takeover. Step in before it happens and it never does.
+function crewMoment(c){
+  const s=c.sp,n=s.def.name,P0=CREWP[n];if(!P0){c.did={early:true};return}
+  const mv=motive(s.def),odds=.45+mv*.25+(pepped(s.def)?.2:0),good=Math.random()<odds,m=pickOf(good?P0.good:P0.bad);
+  c.did=Object.assign({good},m);s[good?"good":"bad"]++;s.moment=m.note;
+  popup(good?"👍":"💀",s.mesh.position,good?"#8dffa8":"#ff8a8a");
+  const mu=c.mesh.userData;mu.mood=good?"happy":pick(["shocked","confused","angry"]);
+  if(near(s,11)&&!G.talk){crewSay(s,m.p);setTimeout(()=>{if(c.mesh&&c.state==="working"){mu.talkLeft=2.5;say3(`${c.u.name}: ${m.r}`,"#ffe9b0")}},2600)}
+  setTimeout(()=>say3(`${good?"👍":"💀"} ${n}: ${m.note}`,good?"#8dffa8":"#ff9a8a"),near(s,11)?4600:0);
+}
+function crewReact(s,kind,ms){const P0=CREWP[s.def.name];if(!P0||Math.random()<.35)return;setTimeout(()=>{if(!G.talk&&!G.ended&&near(s,15))crewSay(s,pickOf(P0[kind]))},ms)}
+// They pick something up every time they watch Miguel close (up to ten times). Juanny learns a word of English instead.
+function crewLearn(s){const d=s.def,n=d.learned||0;if(n>=10)return;d.learned=n+1;
+  const L=CREWP[d.name]&&CREWP[d.name].learn;say3(L?`📖 ${d.name} learned some English: "${L[n]}"`:`📈 ${d.name} watched you close and picked something up (+1 closing)`,"#9cf")}
+// E at their desk. The first one each day fires them up; after that it's just conversation.
+function pepTalk(s){
+  const P0=CREWP[s.def.name],m=s.mesh.userData;if(!P0||s.chatAt&&G.anim-s.chatAt<3)return;s.chatAt=G.anim;m.mood="happy";setTimeout(()=>{m.mood="neutral"},4000);
+  if(pepped(s.def)){s.ci=(s.ci||0)+1;return crewSay(s,P0.chat[s.ci%P0.chat.length])}
+  s.def.pep=S.day;crewSay(s,pickOf(P0.pep));popup("🔥",s.mesh.position,"#ffd24a");say3(`🔥 ${s.def.name} is fired up for the day: better odds of helping, worse odds of ruining it`,"#ffd86a");if(window.ach&&G.sales.length>=3&&G.sales.every(x=>pepped(x.def)))ach("pep");
+}
+// Two of them sitting around with nothing to do will talk to each other.
+function stepBanter(dt){
+  G.banterAt=(G.banterAt===undefined?30:G.banterAt)-dt;if(G.banterAt>0)return;G.banterAt=6;
+  if(G.talk||G.tut)return;const idle=G.sales.filter(s=>s.state==="idle"&&s.seated&&near(s,13)),by={};idle.forEach(s=>by[s.def.name]=s);
+  const L=BANTER.filter(b=>by[b[0]]&&by[b[2]]&&!(G.bantered||[]).includes(b));if(!L.length){if(idle.length>1)G.bantered=[];return}
+  const b=pick(L),x=by[b[0]],y=by[b[2]];(G.bantered=G.bantered||[]).push(b);G.banterAt=rnd(45,80);
+  x.mesh.userData.look=y.mesh;crewSay(x,b[1]);setTimeout(()=>{if(y.state==="idle"&&!G.talk&&!G.ended)crewSay(y,b[3])},3800);
+}
 function crewSay(s,text){const n=s.def.name,v=CREW_VOICES[n]||[1,1];say3(`${n}: ${text}`,"#cde");
   speakLine(text,n.length*13+s.def.id,v[0],v[1],true,s.def.quirk==="spanish"?"es":"en",CREW_KVOICE[n]||"am_eric");s.mesh.userData.talkLeft=2.5}
 function stepFlirt(s,dt,arrived){
@@ -994,7 +1012,7 @@ function stepFlirt(s,dt,arrived){
       const spot=[-8.2,-7.5,-6.8].find(x=>!G.sales.some(o=>o.state==="flirt"&&o.spot===x));
       if(spot===undefined||G.sales.filter(o=>o.state==="flirt").length>=2){s.drift=rnd(15,30);return}   // never more than two at her desk
       tally("flirt",s.def.name);s.state="flirt";s.spot=spot;s.flirt=0;s.said=0;s.lineAt=ri(0,5);s.speed=1.6;s.path=[P(s.mesh.position.x,-16.4),P(spot,-15.85)];
-      say3(`😍 ${s.def.name} wandered over to ${RECEP_NAME}'s desk instead of working.`,"#ffb6e1");
+      say3(`${s.def.name==="Vanessa"?"☕":"😍"} ${s.def.name} wandered over to ${RECEP_NAME}'s desk instead of working.`,"#ffb6e1");
       if(G.tut&&!G.tutFlirt&&!G.talk){G.tutFlirt=true;setTimeout(()=>tutSay(`Ugh. ${s.def.name}'s hanging around my desk again. While they're here, nobody's helping customers. Walk over and press E to send them back. Please.`),3500)}}
     return}
   if(s.state!=="flirt")return;
@@ -1002,7 +1020,7 @@ function stepFlirt(s,dt,arrived){
   s.mesh.rotation.y=Math.atan2(G.recep.mesh.position.x-s.mesh.position.x,G.recep.mesh.position.z-s.mesh.position.z);
   const d=Math.hypot(G.px-s.mesh.position.x,G.pz-s.mesh.position.z),bik=laundryDay(S.day),lines=(bik&&FLIRT_BIKINI[s.def.name])||FLIRT[s.def.name]||[["So... you come here often?","I work here."]];
   if(s.said<(bik?3:2)&&s.flirt>(s.said?(bik?11:14):2)&&!G.talk&&d<14){const L=lines[(s.said+(s.lineAt||0))%lines.length];s.said++;   // start somewhere different each visit
-    if(s.said===1||bik)popup(bik?"😍🔥":"😍",s.mesh.position,"#ff7ab8");crewSay(s,L[0]);G.recep.cool=0;G.recep.mesh.userData.mood="neutral";recepSay(L[1],true);
+    if(s.said===1||bik)popup(s.def.name==="Vanessa"?"☕":bik?"😍🔥":"😍",s.mesh.position,"#ff7ab8");crewSay(s,L[0]);G.recep.cool=0;G.recep.mesh.userData.mood="neutral";recepSay(L[1],true);
     if(L[2])setTimeout(()=>{if(s.state==="flirt")crewSay(s,L[2])},4500);   // some bits get a last word
     setTimeout(()=>{if(G.recep)G.recep.mesh.userData.mood="happy"},4000)}
   if(s.flirt>(bik?100:75)){sendBack(s,false)}   // she finally shoos them off herself
@@ -1010,7 +1028,7 @@ function stepFlirt(s,dt,arrived){
 function sendBack(s,byMiguel){
   s.state="back";s.speed=2.1;s.path=routeSalesHome(s.mesh.position.x,s.mesh.position.z,s.home);s.drift=driftTime(s)*(byMiguel?1.3:.8);s.spot=null;
   if(byMiguel)crewSay(s,BACK[s.def.name]||"Going, boss.");
-  else say3(`${RECEP_NAME} sent ${s.def.name} back to his desk. Somebody has to.`,"#ffb6e1");
+  else say3(`${RECEP_NAME} sent ${s.def.name} back to ${TEAM_PRON(s.def.name).his} desk. Somebody has to.`,"#ffb6e1");
 }
 // Tiffany jumps for joy on every sale (her hair and the rest of her spring bones react to the hops).
 function recepCheer(mine){
@@ -1058,6 +1076,8 @@ function nearest(){
     const c=pairNear();
     if(c)return{label:`[E] Take over: ${c.u.name} (${c.sp?c.sp.def.name:"unassisted"})`,act:()=>takeover(c)};
   }
+  if(!G.talk){let b=null,bd=2.7;G.sales.forEach(s=>{if(s.state!=="idle"||!s.seated)return;const d=Math.hypot(s.mesh.position.x-G.px,s.mesh.position.z-G.pz);if(d<bd){bd=d;b=s}});
+    if(b)return{label:pepped(b.def)?`[E] Talk to ${b.def.name}`:`[E] Pep talk: ${b.def.name}`,act:()=>pepTalk(b)}}
   return null;
 }
 function takeover(c){
@@ -1070,13 +1090,20 @@ function takeover(c){
   const sp=c.sp,u=c.u;
   let crew=null;
   if(sp){sp.armsUp=false;if(!sp.mesh.userData.sit)sp.mesh.position.x+=1.1;   // the salesperson steps aside (or stays seated), with a word
-    const n=sp.def.name,v=CREW_VOICES[n]||[1,1];crew={name:n,text:u.bomb?pick(sp.def.quirk==="spanish"?["Jefe... es muy bonita. No puedo pensar. ¡Ayúdame!","Jefe, le iba a regalar el carro. Y mi corazón. Toma tú."]:BOMB_HANDOFF):pick(CREW_LINES[n]||["All yours, boss."])};
+    const n=sp.def.name,v=CREW_VOICES[n]||[1,1];crew={name:n,text:u.bomb&&n!=="Vanessa"?pick(sp.def.quirk==="spanish"?["Jefe... es muy bonita. No puedo pensar. ¡Ayúdame!","Jefe, le iba a regalar el carro. Y mi corazón. Toma tú."]:BOMB_HANDOFF):pick(CREW_LINES[n]||["All yours, boss."])};
+    if(!u.bomb&&!c.did&&["working"].includes(G.talk.prev))c.did={early:true};
     speakLine(crew.text,n.length*13+sp.def.id,v[0],v[1],false,sp.def.quirk==="spanish"?"es":"en",CREW_KVOICE[n]||"am_eric")}
   // Openers are small talk, not numbers: the customer warms up (or doesn't) depending on how Miguel plays it.
   const car2=label(car);
-  openTalk(u.id,{patFrac:frac,inWorld:true,crew,intro:sp&&sp.def.quirk==="spanish"?`${pick(["Your guy only speaks Spanish. I think he offered me a car? Or a sandwich?","Dude, I took French in school. I have no idea what that man said for twenty minutes.","He kept smiling and saying 'sí'. Did I already buy something?"])} ${posterGag()}`
+  openTalk(u.id,{patFrac:frac,inWorld:true,crew,intro:c.did&&c.did.say?`${pick(["Hey, you must be the manager.","Oh good, the boss.","Hi. You're in charge, right?"])} ${c.did.say}`
+    :sp&&sp.def.quirk==="spanish"?`${pick(["Your guy only speaks Spanish. I think he offered me a car? Or a sandwich?","Dude, I took French in school. I have no idea what that man said for twenty minutes.","He kept smiling and saying 'sí'. Did I already buy something?"])} ${posterGag()}`
     :sp?`${pick(["Hey, you must be the manager.","Oh, the boss is here.","Hi. Are you the guy in charge?"])} ${posterGag()} ${sp.def.name} and I have been going back and forth on this ${car2}.`
     :`${pick(["Hi there.","Hey.","Oh, hello."])} ${Math.random()<.6?posterGag()+" ":""}I'm just looking at this ${car2}.`});
+  // whatever the salesperson did before you got here is now your problem (or your head start)
+  if(T&&sp&&c.did){const d=c.did,n=sp.def.name;
+    if(d.early)T.mess={cls:"good",icon:"⚡",who:"You got here early",note:`${n} hadn't said anything stupid yet`};
+    else{T.mess={cls:d.good?"good":"bad",icon:d.good?"👍":"💀",who:d.good?`${n} helped`:`Thanks, ${n}`,note:d.note};if(!d.used){d.used=true;d.fx(T,u,T.car)}}
+    renderTalk()}
 }
 // called by talk.js when the panel closes
 function talkClosed(){
@@ -1086,6 +1113,7 @@ function talkClosed(){
   if(over&&/^Bought/.test(u.msg)){
     G.stats.mgr++;G.stats.mgrGross+=u.gross||0;recepCheer(true);tally("sold","Miguel (you)");
     claimCar(c);
+    if(c.sp){crewLearn(c.sp);crewReact(c.sp,"wow",2600)}
     say3(`You closed ${u.name}${t.wasStuck?" (saved the deal)":""}.`,"#9f9");popup("+"+$f(u.gross||0),c.mesh.position,"#ffd24a",true);G.shake=.18;
     bobJudges(u);
     syncCars();startDelivery(c);
@@ -1135,10 +1163,11 @@ function sendMini(){
   const c=G.cust.filter(c=>c.state==="stuck"&&!taken.has(c)).sort((a,b)=>a.pat-b.pat)[0];
   if(!c)return say3("No T.O. for Mini Miguel right now.","#bbb");
   G.minis--;if(Math.random()<.25)setTimeout(()=>say3("Mini Miguel stopped at Tiffany's desk on the way. She let him down gently. Again.","#ff9ad0"),1800);
-  const m=W.person({shirt:0xa9b8d8,pants:0x2b2f3a,skinColor:0xd6a483,hair:0x2a1c14,hairStyle:"short",tie:0x24345e,badge:true,face:W.miguelFaceTex(),bigHead:1.6,height:.55});
+  const m=W.person(Object.assign(W.MIGUEL_LOOK(),{bigHead:1.35,height:.55}));
   m.position.set(-6.5,0,-22.7);W.scene.add(m);
+  if(window.HumanKit){let k=0;while(G.miniBots.some(b=>b.slot===k))k++;m.userData.slot=k;HumanKit.attach(m,"Mini "+k,W.carEnv)}
   const p=c.mesh.position;
-  G.miniBots.push({mesh:m,c,path:[P(-6.5,-21.6),P(-6.5,-17.4),P(p.x+.45,-17.4),P(p.x+.45,p.z+.6)],speed:2.8,state:"go",t:0,ph:0});
+  G.miniBots.push({mesh:m,slot:m.userData.slot,c,path:[P(-6.5,-21.6),P(-6.5,-17.4),P(p.x+.45,-17.4),P(p.x+.45,p.z+.6)],speed:2.8,state:"go",t:0,ph:0});
   c.state="mini";if(c.to){c.mesh.remove(c.to);c.to=null}removeBar(c);
   say3(`Mini Miguel is on his way to ${c.u.name}!`,"#9cf");Sfx.click();
 }
@@ -1270,14 +1299,14 @@ function endShift(){
   const st=G.stats,front=S.front-st.front0,back=S.back-st.back0,gross=S.profit-st.p0;
   G.cust.forEach(c=>{if(["working","stuck","browse","enter"].includes(c.state)){if(tier(c)==="hopeless")st.wasted++;else st.lost++}});
   W.setTime(1);
-  const rows=G.sales.map(s=>`<tr><td>${esc(s.def.name)}</td><td>${s.deals}</td><td>${$f(s.gross)}</td></tr>`).join("");
+  const rows=G.sales.map(s=>`<tr><td>${esc(s.def.name)}</td><td>${s.deals}</td><td>${$f(s.gross)}</td><td class=dim style="font-size:12px;text-align:left">${s.good||s.bad?`👍${s.good} 💀${s.bad} · ${esc(s.moment)}`:"Did nothing. Best case, really."}</td></tr>`).join("");
   const deals=st.sp+st.mgr;
   let spy="";S.cust.filter(u=>u.persona==="secret"&&G.cust.some(c=>c.u===u&&c.mesh)).forEach(u=>{const ok=/^Bought/.test(u.msg||""),amt=ok?300:250;S.cash+=ok?amt:-amt;
     spy+=`<p style="color:${ok?"#8dffa8":"#ff8a8a"}">🕵️ Bob's secret shopper (${esc(u.name)}) ${ok?`bought a car and gave you five stars. Bonus ${$f(amt)}.`:u.done?`walked out and filed a report. Bob docked you ${$f(amt)}.`:`never got helped. Bob docked you ${$f(amt)}.`}</p>`});
   showPause(`<h2>Close of business</h2>${spy}
    <p>Deals: <b>${deals}</b> (you ${st.mgr}, crew ${st.sp}${st.cave?`, ${st.cave} caved`:""}) · winnable deals lost: <b>${st.lost}</b></p>
    <p>Time-wasters sent home politely: <b>${st.released}</b> · drifted off on their own: ${st.wasted}</p>
-   <table class=sum><tr><th>Crew</th><th>Deals</th><th>Net gross</th></tr>${rows}<tr><td>You</td><td>${st.mgr}</td><td>${$f(st.mgrGross)}</td></tr></table>
+   <table class=sum><tr><th>Crew</th><th>Deals</th><th>Net gross</th><th>Highlight</th></tr>${rows}<tr><td>You</td><td>${st.mgr}</td><td>${$f(st.mgrGross)}</td><td class=dim style="font-size:12px;text-align:left">Carried everyone</td></tr></table>
    <p>Front gross <b>${$f(front)}</b> · back-end <b>${$f(back)}</b> · commissions paid <b>${$f(st.comm)}</b></p>
    <p style="font-size:20px">Net gross today: <b class="${gross>=0?"good":"bad"}">${$f(gross)}</b></p>
    ${window.Clips?Clips.card():""}
@@ -1322,7 +1351,7 @@ function boardUpdate(force){
     G.sales.forEach(s=>rows.push(`${s.def.name.padEnd(8)} ${String(s.deals).padStart(2)} sold  ${$f(s.gross)}`));
     rows.push(`${"YOU".padEnd(8)} ${String(G.stats.mgr).padStart(2)} sold`);
   }else{
-    G.sales.forEach(s=>rows.push(`${s.def.name.padEnd(8)} skill ${Math.round(s.def.skill*100)}  caves ${Math.round(s.def.cave*100)}%`));
+    G.sales.forEach(s=>rows.push(`${s.def.name.padEnd(8)} ${((CREWP[s.def.name]||{}).title||"Sales").replace(/ \(.*/,"").slice(0,21)}`));
   }
   const wk=weekOf(S.day),got=S.profit-S.weekStart;
   const foot=`Wk ${wk} quota ${$f(quota(wk))}  ·  you're at ${$f(got)}  ·  strikes ${S.strikes}/2`;
@@ -1351,7 +1380,7 @@ function hud(){
   el("hudTop").innerHTML=`<b>Day ${S.day}</b> · ${clock} · Bank <b>${$f(G.cashShown)}</b>${open?` · Gross today <b class="${gross>=0?"good":"bad"}">${$f(gross)}</b>`:""} · Wk ${wk} quota ${$f(Math.max(0,S.profit-S.weekStart))}/${$f(quota(wk))}${Sfx.muted?" · 🔇":""}`;
   const stuck=G.cust.filter(c=>c.state==="stuck");
   // small chips across the top: who needs a T.O., how long they'll wait, how far away
-  el("alerts").innerHTML=G.talk?"":stuck.slice(0,3).map(c=>{const d=Math.round(Math.hypot(c.mesh.position.x-G.px,c.mesh.position.z-G.pz));return `<div class=al>🚨 T.O. ${c.sp?esc(c.sp.def.name)+" · ":""}${esc(c.u.name)} · ${Math.ceil(c.pat)}s · ${d}m</div>`}).join("")+G.sales.filter(s=>s.state==="flirt").map(s=>`<div class="al flirt">😍 ${esc(s.def.name)} is at reception</div>`).join("")
+  el("alerts").innerHTML=G.talk?"":stuck.slice(0,3).map(c=>{const d=Math.round(Math.hypot(c.mesh.position.x-G.px,c.mesh.position.z-G.pz));return `<div class=al>🚨 T.O. ${c.sp?esc(c.sp.def.name)+" · ":""}${esc(c.u.name)} · ${Math.ceil(c.pat)}s · ${d}m</div>`}).join("")+G.sales.filter(s=>s.state==="flirt").map(s=>`<div class="al flirt">${CREWP[s.def.name]&&CREWP[s.def.name].f?"☕":"😍"} ${esc(s.def.name)} is at reception</div>`).join("")
     +(G.lawyer&&G.lawyer.state==="wait"?`<div class=al>⚖️ ${esc(G.lawyer.name)}'s lawyer at your office · ${Math.ceil(G.lawyer.wait)}s</div>`:"")
     +G.cust.filter(c=>c.u.bomb&&!c.bombDone&&c.state==="working"&&c.sp).map(c=>BOMB_GIVERS.includes(c.sp.def.name)?`<div class="al flirt">🤤 ${esc(c.sp.def.name)} is about to give the car away to ${esc(c.u.name)} · take over!</div>`:BOMB_UPSELL.includes(c.sp.def.name)?`<div class=al>💸 ${esc(c.sp.def.name)} is upselling ${esc(c.u.name)} to death</div>`:"").join("")
     +(G.dale&&G.dale.state!=="leave"?`<div class="al mini">🥫 Dale is bugging customers</div>`:"")
@@ -1501,9 +1530,11 @@ function boot(){
     el("title").innerHTML=`<div class=titlebox><h1>Bargain Bob's Auto Mart</h1><p>This game needs WebGL, and your browser couldn't start it. Try Chrome, Edge or Firefox with hardware acceleration on.</p></div>`;
     el("title").style.display="flex";return false;
   }
+  { const go=()=>HumanKit.prefetch(S?S.crew.map(c=>c.name):["Juanny","Andres","Vanessa"],W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true}); }
   // Miguel himself: his photo for a face, and a head to match his ego
-  G.miguel=W.person({shirt:0xa9b8d8,pants:0x2b2f3a,skinColor:0xd6a483,hair:0x2a1c14,hairStyle:"short",tie:0x24345e,badge:true,face:W.miguelFaceTex(),bigHead:1.35});
+  G.miguel=W.person(W.MIGUEL_LOOK());
   W.scene.add(G.miguel);
+  { const go=()=>HumanKit.attach(G.miguel,"Miguel",W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true}); }
   W.resize();G.on=true;last=performance.now();
   AI.init().then(()=>{if(G.phase==="title")showTitle()});
   // natural voices: start the one-time download now; keep the title screen's status line current
@@ -1519,5 +1550,5 @@ function gun(){
   G.gunEnd=performance.now()+3200;G.shake=.25;Sfx.click();if(S.tiff)tiffAff(-1,true);
   if(G.talk&&G.talk.c.mesh)G.talk.c.mesh.userData.handsUp=4;
 }
-window.G3={gun,cry,makeCustomerMesh,ev:{startDale,startLawyer,startRain,sendTiffany,daleLeave,lawyerTalk,lawyer,answerDayOff,motive,offToday,stall,kidsToTiffany},speaking:(s,mood)=>{if(G.talk&&G.talk.c.mesh){const u=G.talk.c.mesh.userData;u.talkLeft=s;if(mood)u.mood=mood}},fx,popup,on:()=>G.phase==="open"&&!G.ended,elapse,waiting,talkClosed,step,sim,draw,hud,takeover,endShift,startShift,state:G,world:()=>W,tier,syncCars,enterPrep};
+window.G3={spawnCrew,crewMoment,pepTalk,crewSay,BANTER,gun,cry,makeCustomerMesh,ev:{startDale,startLawyer,startRain,sendTiffany,daleLeave,lawyerTalk,lawyer,answerDayOff,motive,offToday,stall,kidsToTiffany},speaking:(s,mood)=>{if(G.talk&&G.talk.c.mesh){const u=G.talk.c.mesh.userData;u.talkLeft=s;if(mood)u.mood=mood}},fx,popup,on:()=>G.phase==="open"&&!G.ended,elapse,waiting,talkClosed,step,sim,draw,hud,takeover,endShift,startShift,state:G,world:()=>W,tier,syncCars,enterPrep};
 })();

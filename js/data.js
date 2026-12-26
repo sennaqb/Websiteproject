@@ -142,12 +142,12 @@ const EVENTS=[
 const CREW0=[
   {name:"Juanny",skill:0,cave:0,shirt:0x8a7a3a,skin:0,quirk:"spanish"},
   {name:"Andres",skill:.45,cave:.2,shirt:0x8a2a2a,skin:1,quirk:"pushy"},
-  {name:"Sam",skill:.3,cave:.3,shirt:0x2f6d8a,skin:2,quirk:""}
+  {name:"Vanessa",skill:.3,cave:.3,shirt:0x27346e,skin:0,quirk:""}
 ];
 // Salespeople who are always the same, whatever the dice say. Juanny only speaks Spanish: he never closes alone.
-const FIXED_CREW={Juanny:{skill:0,cave:0,quirk:"spanish"},Frenchy:{skill:.2,cave:.5,quirk:""}};
+const FIXED_CREW={Juanny:{skill:0,cave:0,quirk:"spanish"},Frenchy:{skill:.2,cave:.5,quirk:""},Andres:{quirk:"pushy"},Sam:{quirk:""},Riccardo:{quirk:""},Vanessa:{quirk:""}};
 // The whole sales team. Whoever isn't on the floor is waiting to be hired.
-const TEAM=["Juanny","Andres","Sam","Riccardo","Mario","Frenchy"];
+const TEAM=["Juanny","Andres","Sam","Riccardo","Vanessa","Frenchy"];
 const SHIRTS=[0x8a7a3a,0x8a2a2a,0x2f6d8a,0x5a3a7a,0x2f6a4a,0x7a5a2a,0x4a4a4a];
 const MAX_CREW=6;
 
@@ -162,7 +162,8 @@ function save(){try{if(S.phase!=="open")localStorage.setItem(SAVE,JSON.stringify
 function hasSave(){try{return !!localStorage.getItem(SAVE)}catch(e){return false}}
 // Older saves had other names on the floor; give everyone a name from the team.
 function renameTeam(){
-  const old={Dale:"Frenchy",Tony:"Andres",Brenda:"Sam"};
+  const old={Dale:"Frenchy",Tony:"Andres",Brenda:"Sam",Mario:"Vanessa"};   // Vanessa took over Mario's desk
+  (S.cands||[]).forEach(c=>{if(c.name==="Mario")c.name="Vanessa"});
   S.crew.forEach(c=>{if(old[c.name]&&!S.crew.some(x=>x.name===old[c.name]))c.name=old[c.name]});
   S.crew.forEach(c=>{if(!TEAM.includes(c.name)){const n=TEAM.find(n=>!S.crew.some(x=>x.name===n));if(n)c.name=n}});
   S.cands=(S.cands||[]).filter(c=>TEAM.includes(c.name)&&!S.crew.some(x=>x.name===c.name));

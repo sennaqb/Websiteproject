@@ -14,7 +14,7 @@ python3 -m http.server 8000
 ## How it plays
 
 - **Prep:** you start each day in the showroom. The computer in your office (back left) handles asking prices, reconditioning, crew (hire, fire, train), upgrades and the books. The lot restocks itself every morning.
-- **Shift:** flip the OPEN switch by the front door. Customers arrive and your salespeople work them.
+- **Shift:** flip the OPEN switch by the front door. Customers arrive and your salespeople work them. Partway through each deal they do the one thing they're good at or the one thing they always ruin, and you inherit it when you step in. Get there early and there's nothing to clean up. Press E at an idle salesperson's desk for a pep talk.
   - Easy deals close themselves.
   - Winnable deals stall. A red **T.O.!** appears with a patience bar. Get there and press **E** before they walk.
   - Hopeless deals (tire-kickers whose limit is under Bob's cost) waste your time. Spot them and say "thanks for coming, have a nice day".
@@ -38,6 +38,8 @@ By default customers run on built-in rules. Claude can play them instead: it und
 
 | File | What it does |
 |---|---|
+| `js/crew.js` | The sales team: looks, personalities, lines |
+| `js/human.js` | Realistic people: loading, motion capture, faces, Miguel's beard |
 | `js/data.js` | Cars, customers, crew, economy, quotas, saves |
 | `js/talk.js` | Negotiation engine and the dialogue panel |
 | `js/ai.js` | Optional Claude layer (understanding and voice) |
@@ -45,4 +47,5 @@ By default customers run on built-in rules. Claude can play them instead: it und
 | `js/game.js` | First-person controls, NPCs, shifts, HUD |
 | `js/pc.js` | The office computer |
 | `js/audio.js` | Synthesized sound |
+| `models/crew/` | People and motion capture from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, licence inside) |
 | `lib/three.min.js` | three.js r158 |

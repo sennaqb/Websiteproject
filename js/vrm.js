@@ -77,6 +77,92 @@ function dress(vrm,o){
 // ---------- Beach Day ----------
 // Hide the outfit and turn the underwear VRoid paints on the body texture into a bikini:
 // the dark underwear pixels get recolored (and grown a little for a fuller cut), with a light trim at the edges.
+const triRange=m=>{const G=m.geometry,g=G.groups.length?G.groups[0]:{start:0,count:G.index.count};return [G.index,g.start,g.start+g.count]};
+function eachTri(m,f){const [ix,a,b]=triRange(m);for(let t=a;t<b;t+=3)f(ix.getX(t),ix.getX(t+1),ix.getX(t+2))}
+function keepTris(m,ok){const G=m.geometry.clone(),keep=[];eachTri(m,(a,b,c)=>{if(ok(a,b,c))keep.push(a,b,c)});G.setIndex(keep);
+  if(G.groups.length){const n=G.groups.length;G.clearGroups();for(let i=0;i<n;i++)G.addGroup(0,keep.length,i)}m.geometry=G}
+function pencil(vrm,mat,rx,cz,rz,y0,y1){
+  const R=b=>vrm.humanoid.getRawBoneNode(b),bones=[R("hips"),R("leftUpperLeg"),R("rightUpperLeg")],SEG=48,ROWS=16,sm=THREE.MathUtils.smoothstep,pos=[],si=[],sw=[],idx=[],uv=[];
+  const v=(x,y,z)=>{const leg=1-sm(y,.86,1.0),L=sm(x/rx,-.6,.6);pos.push(x,y,z);uv.push(0,0);si.push(0,1,2,0);sw.push(1-leg,leg*L,leg*(1-L),0)};
+  vrm.scene.updateMatrixWorld(true);
+  for(let r=0;r<=ROWS;r++){const f=r/ROWS,y=y0+(y1-y0)*f,k=f<.2?.97+.03*f/.2:1-.13*(f-.2)/.8;for(let i=0;i<=SEG;i++){const a=i/SEG*Math.PI*2;v(Math.sin(a)*rx*k,y,cz+Math.cos(a)*rz*k)}}
+  for(let r=0;r<ROWS;r++)for(let i=0;i<SEG;i++){const a=r*(SEG+1)+i,b=a+SEG+1;idx.push(a,b,a+1,a+1,b,b+1)}
+  // the panel just inside the hem
+  const base=pos.length/3,y=y1+.035;for(let q=0;q<=4;q++)for(let i=0;i<=SEG;i++){const a=i/SEG*Math.PI*2;v(Math.sin(a)*rx*.87*q/4,y,cz+Math.cos(a)*rz*.87*q/4)}
+  for(let q=0;q<4;q++)for(let i=0;i<SEG;i++){const a=base+q*(SEG+1)+i,b=a+SEG+1;idx.push(a,b,a+1,a+1,b,b+1)}
+  const g=new THREE.BufferGeometry();g.setIndex(idx);g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(si,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(sw,4));g.computeVertexNormals();
+  const m=new THREE.SkinnedMesh(g,mat);m.name="Skirt";m.castShadow=true;m.frustumCulled=false;vrm.scene.add(m);m.updateMatrixWorld(true);m.bind(new THREE.Skeleton(bones),m.matrixWorld);
+}
+// Arms built from scratch (T-pose, along x), skinned to the shoulder, upper arm and forearm: sleeves for the suit, and the
+// upper arms that are missing from customer-1's file (it was exported without them, so her forearms floated).
+function arms(vrm,mat,uv,x0,x1,rad){
+  const R=b=>vrm.humanoid.getRawBoneNode(b),SEG=20,N2=26;vrm.scene.updateMatrixWorld(true);
+  [["left",1],["right",-1]].forEach(([side,s])=>{const bones=[R(side+"Shoulder")||R("upperChest"),R(side+"UpperArm"),R(side+"LowerArm")];if(bones.some(b=>!b))return;
+    const pos=[],uvs=[],si=[],sw=[],idx=[],sm=THREE.MathUtils.smoothstep;
+    for(let r=0;r<=N2;r++){const x=x0+(x1-x0)*r/N2,q=rad(x),e=sm(x,.27,.33),k=sm(x,.07,.13),cz=.004*(1-sm(x,.07,.12))-.019-.007*sm(x,.25,.32),cy=1.420+.012*sm(x,.07,.13)+.008*sm(x,.13,.25);
+      for(let a=0;a<=SEG;a++){const t=a/SEG*Math.PI*2;pos.push(s*x,cy+Math.sin(t)*q,cz+Math.cos(t)*q);uvs.push(uv?uv[0]:0,uv?uv[1]:0);si.push(0,1,2,0);sw.push((1-k)*(1-e),k*(1-e),e,0)}}
+    for(let r=0;r<N2;r++)for(let a=0;a<SEG;a++){const i=r*(SEG+1)+a,j=i+SEG+1;if(s>0)idx.push(i,i+1,j,i+1,j+1,j);else idx.push(i,j,i+1,i+1,j,j+1)}
+    const g=new THREE.BufferGeometry();g.setIndex(idx);g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
+    g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(si,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(sw,4));g.computeVertexNormals();
+    const m=new THREE.SkinnedMesh(g,mat);m.name="Arm";m.castShadow=true;m.frustumCulled=false;vrm.scene.add(m);m.updateMatrixWorld(true);m.bind(new THREE.Skeleton(bones),m.matrixWorld)})
+}
+function missingArms(vrm){
+  let body=null;vrm.scene.traverse(m=>{if(m.isSkinnedMesh&&/Body_00_SKIN/.test(([].concat(m.material)[0]||{}).name||""))body=m});if(!body)return;
+  const P=body.geometry.attributes.position,U=body.geometry.attributes.uv,ix=body.geometry.index;let has=false,best=null,bd=9;
+  for(let k=0;k<ix.count;k++){const i=ix.getX(k),x=P.getX(i),y=P.getY(i);if(y<1.35)continue;if(x>.18&&x<.28){has=true;break}const d=Math.abs(x-.385);if(x>0&&d<bd){bd=d;best=i}}
+  if(has||best==null)return;
+  vrm.scene.traverse(m=>{if(m.isSkinnedMesh&&/Tops_/.test(([].concat(m.material)[0]||{}).name||"")){const Q=m.geometry.attributes.position;keepTris(m,(a,b,c)=>Math.abs(Q.getX(a))<.4)}});   // stray sleeve scraps
+  arms(vrm,[].concat(body.material)[0],[U.getX(best),U.getY(best)],.085,.378,x=>x<.125?.036:x<.27?.036-.0105*(x-.125)/.145:.0255+.0035*Math.min(1,(x-.27)/.05));
+}
+// Vanessa's business suit. The dress is repainted per pixel by where it sits on the body (jacket, lapels, shirt, tie,
+// skirt), the hem comes down to the knee, and the sleeves are a slightly puffed-out copy of the arms.
+function suit(vrm,g,o){
+  let top=null,body=null;const hair=[];
+  vrm.scene.traverse(m=>{if(!m.isSkinnedMesh)return;const mt=Array.isArray(m.material)?m.material[0]:m.material,n=mt.name||"";
+    if(/Tops_/.test(n))top=m;if(/Body_00_SKIN/.test(n))body=m;if(/HAIR/.test(n))[].concat(m.material).forEach(x=>hair.push(x))});
+  if(!top||!body)return;
+  const mat=new THREE.MeshToonMaterial({color:0xffffff,gradientMap:toonRamp(),side:THREE.DoubleSide});
+  mat.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vBP;").replace("#include <begin_vertex>","#include <begin_vertex>\nvBP=position;");
+    sh.fragmentShader=sh.fragmentShader.replace("#include <common>",`#include <common>
+varying vec3 vBP;
+float ln(float d,float w){return 1.-smoothstep(w*.5,w,abs(d));}`).replace("#include <color_fragment>",`{
+  vec3 navy=vec3(.030,.048,.185),dk=navy*.38,wh=vec3(.80,.80,.84),bk=vec3(.012,.012,.015),c=navy;
+  float x=vBP.x,ax=abs(x),y=vBP.y,f=step(.0,vBP.z);
+  if(ax>.17&&y>1.3){c=mix(c,dk,ln(ax-.472,.004));if(ax>.474)c=wh;}          // sleeves and shirt cuffs
+  else{
+    float V=.066*clamp((y-1.175)/.31,0.,1.),L=V+.034*smoothstep(1.17,1.25,y)*(1.-smoothstep(1.42,1.47,y));
+    if(y<.965)c=navy*.86;c=mix(c,dk,ln(y-.965,.006));                         // jacket hem over the skirt
+    if(f>.5){
+      if(ax<L&&y>1.17){c=navy*1.22;c=mix(c,dk,ln(ax-L,.004));}               // lapels
+      if(y<1.175&&y>.965)c=mix(c,dk,ln(x-.004-.10*max(0.,1.02-y),.0035));     // jacket front edge
+      if(ax<V){c=wh;c=mix(c,vec3(.33,.34,.42),ln(ax-V,.004));
+        float w=y>1.452?.017-.10*(y-1.452):.011+.017*(1.452-y)/.27;            // knot, then the blade
+        if(ax<w&&y<1.482){c=bk;c=mix(c,vec3(.06),ln(y-1.452,.004));}}
+      if(length(vec2(x-.004,y-1.150))<.0095||length(vec2(x-.004,y-1.075))<.0095)c=bk;
+      if(ax>.05&&ax<.105)c=mix(c,dk,ln(y-1.035,.004));                          // pocket flaps
+    }
+    if(y>1.478){c=wh;c=mix(c,vec3(.33,.34,.42),ln(y-1.478,.004));}             // shirt collar
+  }
+  diffuseColor.rgb=c;}`)};
+  const ol=(m,c)=>{const a=Array.isArray(m.material)?m.material:[m.material];if(a[1]&&a[1].outlineColorFactor)a[1].outlineColorFactor.set(c);m.material=a.length>1?[mat].concat(a.slice(1)):mat};
+  ol(top,0x0a0e22);
+  // The dress ends at the hip; a knee-length pencil skirt takes over, closed across the hem, that bends with the thighs when she sits.
+  let rx=0,z0=9,z1=-9;const TP=top.geometry.attributes.position;eachTri(top,(a,b,c)=>{for(const i of [a,b,c]){const y=TP.getY(i);if(y>.86&&y<.96&&Math.abs(TP.getX(i))<.3){rx=Math.max(rx,Math.abs(TP.getX(i)));z0=Math.min(z0,TP.getZ(i));z1=Math.max(z1,TP.getZ(i))}}});
+  keepTris(top,(a,b,c)=>[a,b,c].every(i=>TP.getY(i)>.86&&Math.abs(TP.getX(i))<.4));
+  pencil(vrm,mat,rx+.006,(z0+z1)/2,(z1-z0)/2+.006,.985,.6);
+  arms(vrm,mat,null,.075,.487,x=>x<.13?.054-.006*(x-.075)/.055:.048-.010*(x-.13)/.357);   // sleeves
+  // chestnut hair: keep the painted strands and shine, swap the colors
+  const done=new Map(),stops=o.hair||[[74,36,22],[150,88,52],[226,172,120]];
+  hair.forEach(mt=>{["map","shadeMultiplyTexture"].forEach(key=>{const t=mt[key];if(!t||!t.image)return;let n=done.get(t.image);
+    if(!n){const im=t.image,W=Math.min(1024,im.width),H=Math.round(W*im.height/im.width),cv=document.createElement("canvas");cv.width=W;cv.height=H;const c=cv.getContext("2d");c.drawImage(im,0,0,W,H);
+      const d=c.getImageData(0,0,W,H),p=d.data;for(let i=0;i<p.length;i+=4){const l=Math.min(1,(p[i]*.3+p[i+1]*.59+p[i+2]*.11)/255*(o.gain||2.4)+.12),k=l*2,a=k<1?stops[0]:stops[1],b=k<1?stops[1]:stops[2],q=k%1;for(let j=0;j<3;j++)p[i+j]=a[j]+(b[j]-a[j])*(l>=1?1:q)}
+      c.putImageData(d,0,0);n=new THREE.CanvasTexture(cv);n.colorSpace=t.colorSpace;n.flipY=t.flipY;n.wrapS=t.wrapS;n.wrapT=t.wrapT;done.set(im,n)}
+    mt[key]=n});if(mt.outlineColorFactor)mt.outlineColorFactor.set(0x2a140c);mt.needsUpdate=true});
+  // her phone
+  const hand=vrm.humanoid.getRawBoneNode("rightHand");if(hand){const ph=new THREE.Mesh(new THREE.BoxGeometry(.15,.012,.072),new THREE.MeshStandardMaterial({color:0x101014,roughness:.2,metalness:.4}));ph.position.set(-.07,-.03,.01);ph.visible=false;hand.add(ph);g.userData.prop=ph}
+}
 function swim(vrm,o){
   const hide=o.hide||/Onepiece|Tops_|Bottoms_/;let body=null;
   vrm.scene.traverse(m=>{if(!m.isMesh||!m.material)return;const mt=Array.isArray(m.material)?m.material[0]:m.material,n=mt.name||"";
@@ -119,6 +205,8 @@ K.attach=function(g,url,o){
     try{(vrm.springBoneManager?vrm.springBoneManager.joints:[]).forEach(j=>{if(/bust/i.test(j.bone.name)&&j.settings){j.settings.stiffness*=.5;j.settings.dragForce*=.55}})}catch(e){}
     const stock=!o||!o.dressIf||String(vrm.src||url).includes(o.dressIf);
     if(o&&o.outfit&&stock)try{dress(vrm,o.outfit)}catch(e){console.warn("outfit",e)}
+    if(!(o&&o.suit))try{missingArms(vrm)}catch(e){console.warn("arms",e)}
+    if(o&&o.suit)try{suit(vrm,g,o.suit)}catch(e){console.warn("suit",e)}
     if(o&&o.adult&&stock)try{adult(vrm,g,o.adult)}catch(e){console.warn("adult",e)}
     if(o&&o.swim&&!(o.swimSkip&&String(vrm.src||url).includes(o.swimSkip)))try{swim(vrm,o.swim)}catch(e){console.warn("swim",e)}
   }).catch(e=>{u.vrmLoading=false;u.vrmFailed=String(e);console.warn("VRM load failed",e)});
@@ -167,12 +255,16 @@ K.animate=function(g,moving,t,armsUp,talk){
   // jump for joy: two hops; knees bend on landing, arms up. The vertical motion drives the spring bones.
   if(u.jump>0&&!moving&&!u.sit){const k=1-u.jump/1.3,hop=(k*2)%1,air=Math.sin(Math.min(1,hop/.8)*Math.PI);
     g.position.y=air*.28;const kn=(1-air)*.7;set("leftUpperLeg",-kn*.6);set("rightUpperLeg",-kn*.6);set("leftLowerLeg",kn);set("rightLowerLeg",kn);armsUp=true}
+  if(u.prop)u.prop.visible=false;
   // arms come down from the T-pose; swing when walking, gesture when talking, up when cheering
   const sw=moving?sn*.38:Math.sin(t*1.5)*.03;
   if(u.wave>0&&!moving){const w=u.wavePose||WAVE,f=Math.sin(t*8)*w.amp;set("leftUpperArm",sw,0,-1.25);set("leftLowerArm",0,-.15,0);
     set("rightUpperArm",w.ux,w.uy,w.uz);set("rightLowerArm",w.lx,w.ly,w.lz+f);set("rightHand",w.hx,w.hy,w.hz+f*.4)}
   else if(armsUp){set("leftUpperArm",0,0,1.1+Math.sin(t*10)*.2);set("rightUpperArm",0,0,-1.1-Math.sin(t*10+1)*.2);set("leftLowerArm",0,0,.3);set("rightLowerArm",0,0,-.3)}
   else if(talk&&!moving){set("leftUpperArm",.25+Math.sin(t*3)*.15,0,-1.1);set("rightUpperArm",.35+Math.sin(t*3.7+1)*.2,0,1.1);set("leftLowerArm",0,-1.1+Math.sin(t*3)*.2,0);set("rightLowerArm",0,1.2+Math.sin(t*3.4)*.2,0)}
+  else if(u.sit&&u.deskIdle){const k=Math.sin(t*13)*.03,call=u.habit==="call"&&(t*.055)%1<.62;if(u.prop)u.prop.visible=call;
+    set("leftUpperArm",call?-.45-Math.sin(t*2.1)*.12:-.5,0,-1.2);set("leftLowerArm",0,call?-1.3+Math.sin(t*2.7)*.3:-1.2+k,0);
+    if(call){set("rightUpperArm",0,.2,.62);set("rightLowerArm",0,0,-2.62);set("rightHand",0,0,.25)}else{set("rightUpperArm",-.5,0,1.2);set("rightLowerArm",0,1.15-k,0);set("rightHand",0,0,0)}}
   else{set("leftUpperArm",sw,0,-1.25);set("rightUpperArm",-sw,0,1.25);set("leftLowerArm",0,-.15,0);set("rightLowerArm",0,.15,0)}
   set("spine",moving?.05:0,-go*.12*sn,moving?-go*.03*sn:Math.sin(t*.9)*.025);set("head",0,u.headYaw||0,0);
   if(u.sway)u.sway.drive=moving?Math.sin(t*18)*.09:(talk||u.wave>0)?Math.sin(t*6)*.025:0;
