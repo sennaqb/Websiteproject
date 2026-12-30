@@ -570,7 +570,7 @@ function realCar(g,c){
   const sh=add(new THREE.Mesh(new THREE.PlaneGeometry(r.W*1.25,r.len*1.14),M2.under));sh.position.y=.015;sh.rotation.x=-Math.PI/2;sh.renderOrder=-1;
   const t=new THREE.CanvasTexture(priceCanvas(c.price)),pm=add(new THREE.Mesh(new THREE.PlaneGeometry(.54,.34),new THREE.MeshBasicMaterial({map:t}))),n=new THREE.Vector3(...r.paper[1]);
   pm.position.set(...r.paper[0]).multiply(r.scale).addScaledVector(n,.035);pm.lookAt(pm.position.clone().add(n));pm.renderOrder=2;
-  g.userData={tagTex:t,tagCanvas:t.image,price:c.price,len:r.len,bumper:r.bumper,real:true};return g;
+  g.userData={tagTex:t,tagCanvas:t.image,price:c.price,len:r.len,bumper:r.bumper,real:true,W:r.W,wear:r.wear,dent:r.dent,hood:r.hood*r.scale.z,hoodY:r.hoodY*r.scale.y};if(window.Crash)Crash.wear(g,c);return g;
 }
 function buildCar(c){
   const K=window.CarKit;if(K&&K.ready(c))return realCar(new THREE.Group(),c);
@@ -1068,15 +1068,12 @@ function create(canvas){
   Gfx.create(W,sun,{lot:lot.material,hide:[lot,road,dirt,fl,W.rings[0],W.rings[1]],grass:nature.grass,lamps:[[-25,-22],[25,-22],[-25,22],[25,22]].map(([x,z])=>new THREE.Vector3(x,5.9,z))});
 
   // Mr. Wiggle breaks loose: fly to (x,z), lie there a few seconds, then pop back up on his fan.
-  let fly=null;const falling=[];
+  let fly=null;
   W.launchTube=function(x,z,onLand){
     if(fly)return false;
     fly={t:0,dur:1.9,fx:tm.position.x,fz:tm.position.z,x,z,onLand,landed:false};return true;
   };
-  W.dropBumper=function(car){
-    const b=car&&car.userData.bumper;if(!b||b.userData.dropped)return false;
-    b.userData.dropped=true;falling.push({m:b,v:0});return true;
-  };
+  W.dropBumper=car=>Crash.bumperOff(car);
   W.update=function(dt,t){
     if(window.VRMKit)VRMKit.update(dt);if(window.HumanKit)HumanKit.update(dt,W.cam);
     if(fly){
@@ -1085,7 +1082,6 @@ function create(canvas){
       else if(!fly.landed){fly.landed=true;tm.position.set(fly.x,.4,fly.z);tm.rotation.set(Math.PI/2,Math.random()*6,0);if(fly.onLand)fly.onLand()}
       if(fly.t>fly.dur+4.5){tm.position.set(23,0,23);tm.rotation.set(0,0,0);fly=null}
     }
-    for(let i=falling.length-1;i>=0;i--){const f=falling[i];f.v+=dt*9;f.m.position.y=Math.max(.07,f.m.position.y-f.v*dt);f.m.rotation.x=Math.min(.6,f.m.rotation.x+dt*3);f.m.position.z+=dt*.25;if(f.m.position.y<=.07)falling.splice(i,1)}
     clouds.rotation.y+=dt*.004;
     if(rain.visible){rain.position.set(cam.position.x,0,cam.position.z);
       const indoors=cam.position.z<-13.9&&Math.abs(cam.position.x)<10.2;rain.material.opacity=indoors?0:.55*(W.rainAmt||0);   // dry under the showroom roof
