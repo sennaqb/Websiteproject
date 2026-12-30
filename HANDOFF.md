@@ -154,3 +154,11 @@ First-person 3D used-car dealership game ("Bargain Bob's Auto Mart"). You play M
 - Lights glow because their color is above 1 (`userData.glow`, `glows`). The image is HDR until the grading pass, except on "fastest", which draws straight to the screen.
 - Quality: high / medium / low / fastest. "auto" starts high (phones: fastest) and steps down if the game stays under about 38 fps for 4 s. Saved in `localStorage.bobsGfx`; picker on the title and pause screens.
 - The sun now sits toward the road (z=33) so evening light comes through the showroom windows.
+
+## These cars are junk (Dec 30)
+- `js/crash.js` (`Crash`): particles are one `THREE.Points` draw call (premultiplied, so smoke covers and fire glows). `Crash.fume(mesh,"steam|smoke|fire",secs)`, `douse`, `burst`, `hubcap`, `bumperOff`, `dent`, `cctv(mesh,text,secs)`, `crash({mesh,v,others,onHit,done})`, `reset()` (each morning).
+- Jolt (`lib/jolt`, 0.9 MB on the wire) loads in `beginDrive` only for crash/bumper/hubcap drives. Blocked or failed: `simple()` in the same file takes over (`Crash.engine()` says which).
+- Test-drive events `crash`, `fire`, `hubcap` are in `TD_EVENTS`; the first test drive on day 1 is always a crash. Test hooks: `G3.state.forceTD`, `G3.state.forceJunk`, `G3.ev.startTestDrive/lotFire/ignite/douse`.
+- Mid-pitch breakdown: `stepJunk` (game.js) picks the moment, `junkHappens`/`cover` (talk.js) hold the rules, `INC_FIT` says which excuse works on which customer type, `COVER` (parse.js) recognises the excuse, and the AI classifier gets a `cover` intent only while it's happening.
+- Damage is saved on the car as `c.dmg` (`s` burnt hood, `d` dent) and shown by the paint shader. Bumpers are taped back on overnight. Reconditioning a car clears it.
+- The Lot Cam is a second, small render every 3rd frame (6th on phones), only while something is happening.

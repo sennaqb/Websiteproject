@@ -56,10 +56,10 @@ function paint(k,c,o,env){
   const cfg=KIND[k],meta=packs[k].meta,wear=Math.max(0,(70-c.cond)/70),odd=c.cond<60||c.id%3===0,sx=c.id%2?1:-1,T=!!cfg.tex;
   const m=new THREE.MeshPhysicalMaterial({color:0xffffff,metalness:.3,roughness:.34,clearcoat:1,clearcoatRoughness:.06+wear*.25,envMap:env,envMapIntensity:1.05-wear*.35,side:THREE.DoubleSide});
   if(T)m.map=texs[k];
-  const u={uPaint:{value:new THREE.Color(o.col)},uDoorC:{value:new THREE.Color(o.col2)},uDoor:{value:new THREE.Vector4(odd?sx:0,cfg.door[0],cfg.door[1],cfg.belt)},uWear:{value:new THREE.Vector4(wear,(c.id*13.7)%50,c.cond<40?1:0,0)},uAx:{value:new THREE.Vector4(meta.wheels[0][1],meta.wheels[2][1],meta.r,0)},uHood:{value:cfg.hood},uMask:{value:T?texs[k+"-m"]:null}};
+  const u={uPaint:{value:new THREE.Color(o.col)},uDoorC:{value:new THREE.Color(o.col2)},uDoor:{value:new THREE.Vector4(odd?sx:0,cfg.door[0],cfg.door[1],cfg.belt)},uWear:{value:new THREE.Vector4(wear,(c.id*13.7)%50,c.cond<40?1:0,0)},uAx:{value:new THREE.Vector4(meta.wheels[0][1],meta.wheels[2][1],meta.r,0)},uHood:{value:cfg.hood},uMask:{value:T?texs[k+"-m"]:null},uDent:{value:new THREE.Vector4()}};m.userData.wear=u.uWear.value;m.userData.dent=u.uDent.value;
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,u);
-    s.vertexShader="varying vec3 vP;varying vec3 vO;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvP=position;vO=normal;");
-    s.fragmentShader=HEAD+(T?"uniform sampler2D uMask;\n":"")+s.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
+    s.vertexShader="varying vec3 vP;varying vec3 vO;varying float vDn;uniform vec4 uDent;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvP=position;vO=normal;vDn=uDent.w>0.?1.-smoothstep(0.,uDent.w,distance(position,uDent.xyz)):0.;transformed+=vDn*(normalize(vec3(-uDent.x*.6,.0001,-uDent.z))*.15+sin(position.yzx*19.)*sin(position.zxy*13.)*.06);");
+    s.fragmentShader="varying float vDn;\n"+HEAD+(T?"uniform sampler2D uMask;\n":"")+s.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
       float pm=1.,gl=0.,la=0.;${T?"vec4 mk=texture2D(uMask,vMapUv);pm=mk.r;gl=mk.g;la=mk.b;":""}
       vec3 raw=diffuseColor.rgb,seed=vec3(uWear.y);float W=uWear.x;
       vec3 pc=uPaint;if(uDoor.x!=0.&&vP.x*uDoor.x>.45&&vP.z>uDoor.y&&vP.z<uDoor.z&&vP.y<uDoor.w&&abs(vO.x)>.3)pc=uDoorC;
@@ -73,9 +73,10 @@ function paint(k,c,o,env){
       float dirt=(1.-smoothstep(.15,.95,vP.y+(big-.5)*.5))*(.12+.5*W)+up*fine*W*.25;cc=mix(cc,vec3(.23,.19,.14),clamp(dirt,0.,.75)*(1.-.4*gl));
       float soot=uWear.z*up*(1.-smoothstep(.12,.62,length(vec2(vP.x*.9-.05,vP.z-uHood))+(big-.5)*.7));cc=mix(cc,vec3(.012),soot*.93);
       cc=mix(cc,mix(vec3(.018,.026,.032),vec3(.16,.14,.11),dirt*.5),gl);
-      cc=mix(cc,vec3(.62,.66,.68)*(1.-dirt*.5),la);diffuseColor.rgb=cc;float dull=clamp(ru+dirt*.7+soot+fade*.55,0.,1.);`)
+      cc=mix(cc,vec3(.62,.66,.68)*(1.-dirt*.5),la);cc=mix(cc,mix(vec3(.05),vec3(.3,.31,.32),step(.62,fb(vP*vec3(9.,30.,9.)))),vDn*smoothstep(.42,.6,fine)*.85);diffuseColor.rgb=cc;float dull=clamp(ru+dirt*.7+soot+fade*.55,0.,1.);`)
       .replace("#include <roughnessmap_fragment>","float roughnessFactor=mix(mix(mix(.6,.34,pm),.05,max(gl,la)),.92,dull*(1.-gl*.7));")
       .replace("#include <metalnessmap_fragment>","float metalnessFactor=(.3*pm+.6*la)*(1.-dull);")
+      .replace("#include <clearcoat_normal_fragment_maps>","#include <clearcoat_normal_fragment_maps>\nif(vDn>.02){vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));normal=normalize(mix(normal,fn,vDn*.85));clearcoatNormal=normal;}")
       .replace("#include <lights_physical_fragment>","#include <lights_physical_fragment>\nmaterial.clearcoat*=max(max(pm,gl),la)*(1.-dull);")};
   m.customProgramCacheKey=()=>"carpaint"+T;return m}
 
@@ -100,6 +101,6 @@ K.fill=function(g,c,o){
   if(feats.includes("sunroof")&&k!=="pickup"){const s=add(near,geo("sun",()=>new THREE.BoxGeometry(.78,.012,.5)),m.glass);s.position.set(0,meta.roof[1]+.006,meta.roof[2]+.12)}
   if(feats.includes("tow")){const s=add(near,geo("tow",()=>new THREE.BoxGeometry(.07,.07,.6)),m.steel);s.position.set(0,.36,meta.back[2]+.2)}
   const pl=add(near,geo("plate",()=>new THREE.PlaneGeometry(.31,.155)),m.plate);pl.position.set(0,meta.back[1]+.02,meta.back[2]-.02);pl.rotation.y=Math.PI;
-  return{len:meta.L,W:meta.W,bumper,paper:meta.paper,scale:lod.scale,lod}};
+  return{len:meta.L,W:meta.W,bumper,paper:meta.paper,scale:lod.scale,lod,wear:pm.userData.wear,dent:pm.userData.dent,hood:KIND[k].hood,hoodY:KIND[k].belt}};
 K.kind=kind;window.CarKit=K;
 })();

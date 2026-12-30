@@ -81,6 +81,7 @@ function syncCars(){
   for(const id in G.cars)if(!ids[id]){W.scene.remove(G.cars[id].mesh);delete G.cars[id]}
   const used=new Set(Object.values(G.cars).map(o=>o.slot));
   S.inv.forEach(c=>{
+    if(c.redo){delete c.redo;const o=G.cars[c.id];if(o){Crash.clear(o.mesh);W.scene.remove(o.mesh);delete G.cars[c.id];used.delete(o.slot)}}   // back from the body shop
     if(!G.cars[c.id]){
       let s=0;while(used.has(s))s++;used.add(s);
       const m=W.buildCar(c),p=W.slotPos(s);m.position.set(p.x,0,p.z);m.rotation.y=p.rot;W.scene.add(m);
@@ -120,8 +121,8 @@ function titleCars(){
 function clearCustomers(){G.cust.forEach(c=>{if(c.mesh)W.scene.remove(c.mesh)});G.cust=[];(G.kids||[]).forEach(k=>W.scene.remove(k.mesh));G.kids=[]}
 function setPlayerStart(){G.px=0;G.pz=-17;G.yaw=Math.PI;G.pitch=0}
 function enterPrep(){
-  clearCustomers();spawnCrew();syncCars();
-  for(const id in G.cars){const o=G.cars[id],q=W.slotPos(o.slot);o.mesh.position.set(q.x,0,q.z);o.mesh.rotation.y=q.rot;o.mesh.visible=true}   // test-drive cars back in their spots
+  Crash.reset();clearCustomers();spawnCrew();syncCars();
+  for(const id in G.cars){const o=G.cars[id],q=W.slotPos(o.slot);o.mesh.position.set(q.x,0,q.z);o.mesh.rotation.set(0,q.rot,0);o.mesh.visible=true}   // test-drive cars back in their spots
   G.phase="prep";G.t=0;G.ended=false;G.talk=null;
   W.setTime(0);G.lastSky=0;W.setOpen(false);setPlayerStart();G.feed=[];
   S.phase="prep";boardUpdate(true);G.cashShown=S.cash;
@@ -148,7 +149,7 @@ function startShift(){
   if(S.tiff&&S.tiff.aff>=8){G.coffee=true;G.coffeeT=60;setTimeout(()=>say3("☕ Tiffany left you a coffee. You walk faster for a minute, and your next T.O. starts with more patience.","#ffd6a0"),3000)}
   if(S.tiff&&S.tiff.aff>=18&&G.recep){G.recep.mesh.userData.wave=2.5;setTimeout(()=>say3("💘 Tiffany waved at you first this morning.","#ff9ad0"),1500)}
   G.offAsk=null;G.offAt=S.day>1&&G.sales.length>1&&Math.random()<.4?rnd(60,300):null;(G.miniBots||[]).forEach(b=>W.scene.remove(b.mesh));G.miniBots=[];
-  TALK_LOG.length=0;G.ownerSeen=Math.random()>[0,.4,.55,.7][Math.min(3,weekOf(S.day))];G.bobAt=null;G.inspected=false;G.hailed=false;G.bussed=false;G.lawyered=false;G.forceEv=null;(G.drives||[]).forEach(d=>W.scene.remove(d.m));G.drives=[];G.wiggleAt=rnd(120,400);if(G.owner){W.scene.remove(G.owner.mesh);G.owner=null}
+  TALK_LOG.length=0;G.ownerSeen=Math.random()>[0,.4,.55,.7][Math.min(3,weekOf(S.day))];G.bobAt=null;G.inspected=false;G.hailed=false;G.bussed=false;G.lawyered=false;G.forceEv=null;G.junked=false;G.breakdowns=0;G.talks=0;G.junkAt=0;G.forceTD=S.day===1?"crash":null;(G.drives||[]).forEach(d=>W.scene.remove(d.m));G.drives=[];G.wiggleAt=rnd(120,400);if(G.owner){W.scene.remove(G.owner.mesh);G.owner=null}
   if(!S.inv.length)restock();
   openDay();
   G.phase="open";G.t=0;G.ended=false;
@@ -318,7 +319,7 @@ function spSale(c,price,why){
   Sfx.cash();syncCars();startDelivery(c);if(sp)crewReact(sp,"sold",1200);
 }
 // A sold car leaves the lot under its new owner, so take its mesh out of the lot's bookkeeping now.
-function claimCar(c){const o=G.cars[c.u.car];if(o){c.carMesh=o.mesh;c.carSlot=o.slot;delete G.cars[c.u.car]}}
+function claimCar(c){const o=G.cars[c.u.car];if(o){Crash.drop(o.mesh);c.carMesh=o.mesh;c.carSlot=o.slot;delete G.cars[c.u.car]}}
 // After a sale: customer and salesperson walk to the car, the customer gets in and drives off.
 function startDelivery(c){
   if(c.to){c.mesh.remove(c.to);c.to=null}removeBar(c);c.mesh.userData.sit=false;
@@ -345,7 +346,7 @@ function stepDrives(dt){
 // Midway through a desk deal the salesperson may take the customer for a lap of the lot in their car.
 // One thing happens on the way (smooth ride, bumper falls off, donuts, Mr. Wiggle, a joyride out the gate),
 // and it nudges how likely the deal is to close. Then they park and go back to the desk.
-const TD_EVENTS=[["smooth",3],["bumper",2],["donuts",2],["wiggle",1],["joyride",2]];
+const TD_EVENTS=[["smooth",3],["bumper",2],["donuts",2],["wiggle",1],["joyride",2],["crash",3],["fire",2],["hubcap",1]];
 function startTestDrive(c){
   const o=G.cars[c.u.car],sp=c.sp;if(!o||!sp||G.drives.some(d=>d.m===o.mesh))return false;
   c.mesh.userData.sit=false;sp.mesh.userData.sit=false;sp.armsUp=false;
@@ -358,46 +359,106 @@ function startTestDrive(c){
 function beginDrive(c){
   const o=G.cars[c.u.car];if(!o){c.tdDone=true;c.state="todesk";c.path=routeToDesk(c);c.sp.state="todesk";c.sp.path=routeSalesToDesk(c.sp);return}
   const m=o.mesh,p=m.position,L=laneZ(p.z),side=p.x>=0?1:-1,X=22*side;
-  let ev=TD_EVENTS.reduce((a,e)=>a.concat(Array(e[1]).fill(e[0])),[]);ev=pick(ev);
+  let ev=TD_EVENTS.reduce((a,e)=>a.concat(Array(e[1]).fill(e[0])),[]);ev=G.forceTD||pick(ev);G.forceTD=null;
+  const aim=ev==="crash"?crashTarget(m,X,L):null;if(ev==="crash"&&!aim)ev="bumper";
+  if(["crash","bumper","hubcap"].includes(ev))Crash.load();   // the physics engine is only fetched when something is about to break
   // a lap: out to the lane, down to the fence, along the front by the gate, back around
   const pts=[P(p.x,L),P(X,L),P(X,23),P(-X,23),P(-X,L),P(p.x,L),P(p.x,p.z)];
+  if(aim){const s=Math.sign(aim.x+X)||1;pts.splice(5,2,P(aim.x-s*6.2,L),P(aim.x,aim.z))}
   if(ev==="joyride")pts.splice(3,0,P(0,23),P(0,GATE_OUT+14),P(0,23));
-  c.td={m,pts,speed:0,ev,leg:0,home:{x:p.x,z:p.z,rot:m.rotation.y},spin:0,fired:false};
+  c.td={m,pts,speed:0,ev,leg:0,home:{x:p.x,z:p.z,rot:m.rotation.y},spin:0,fired:false,aim};
   c.mesh.visible=false;c.sp.mesh.visible=false;c.state="td_drive";Sfx.click();
   say3(`🚗 ${c.sp.def.name} took ${c.u.name} on a test drive.`,"#9cf");
 }
 function tdEvent(c){
   const d=c.td,u=c.u,n=c.sp.def.name,m=d.m,near=Math.hypot(G.px-m.position.x,G.pz-m.position.z)<16;d.fired=true;
   if(d.ev==="smooth"){c.tdBonus=.2;popup("😍",m.position,"#8dffa8");say3(`${u.name} loves how it drives. ${n} is already picking out a pen for the paperwork.`,"#8dffa8")}
-  if(d.ev==="bumper"){c.tdBonus=-.12;if(W.dropBumper(m))popup("💥",m.position,"#ff8a8a");say3(`The bumper fell off mid test drive. ${n}: "That's a feature. It's... modular."`,"#fd8");if(near)G.shake=.2}
+  if(d.ev==="bumper"){c.tdBonus=-.12;const f=V3(Math.sin(m.rotation.y),0,Math.cos(m.rotation.y));if(Crash.bumperOff(m,f.clone().multiplyScalar(d.speed+1.5).setY(3.2)))popup("💥",m.position,"#ff8a8a");else Crash.hubcap(m,f);Sfx.clank();Crash.burst("spark",m.localToWorld(V3(0,.3,2)),14);say3(`The bumper fell off mid test drive. ${n}: "That's a feature. It's... modular."`,"#fd8");if(near)G.shake=.2}
+  if(d.ev==="hubcap"){c.tdBonus=.03;Crash.hubcap(m,V3(Math.sin(m.rotation.y),0,Math.cos(m.rotation.y)));Sfx.clank();popup("🛞",m.position,"#ffe08a");say3(`A hubcap left the test drive early. ${n}: "It knows the way back."`,"#fd8")}
+  if(d.ev==="fire"){c.tdBonus=-.1;c.hurt={kind:"fire"};ignite(c.u.car,16);say3(`🔥 The ${label(carOf(c))} caught fire mid test drive. ${n} is still pointing out the cup holders.`,"#ff9a5a");lotCam(m,"ENGINE FIRE. STILL DRIVING.",8)}
   if(d.ev==="donuts"){c.tdBonus=.1;d.spin=1.6;popup("🌀",m.position,"#ffe08a");say3(`${u.name} is doing donuts in the lot. ${n} is screaming. ${u.name} is having the time of their life.`,"#ffe08a")}
   if(d.ev==="wiggle"){c.tdBonus=.05;W.launchTube(m.position.x+rnd(-6,6),m.position.z-rnd(4,8),()=>{});popup("🎈",m.position,"#ffe08a");say3(`${u.name} clipped Mr. Wiggle. He's airborne. Again.`,"#fd8");if(near)G.shake=.25}
   if(d.ev==="joyride"){c.tdBonus=Math.random()<.5?.12:-.15;popup("💨",m.position,"#ff8a8a");say3(`${u.name} floored it out the gate with ${n} in the passenger seat. They'll be back. Probably.`,"#fd8")}
 }
+// ---------- these cars are junk ----------
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z),carById=id=>S.inv.find(x=>x.id==id),idOf=m=>Object.keys(G.cars).find(k=>G.cars[k].mesh===m);
+const onDrive=m=>G.drives.some(d=>d.m===m)||G.cust.some(c=>c.td&&c.td.m===m);
+// The security camera cuts in when Miguel isn't there to see it himself.
+function lotCam(m,text,dur){const d=Math.hypot(G.px-m.position.x,G.pz-m.position.z);if(d<15&&!G.talk&&!inShowroom(G.pz))return;Crash.cctv(m,text,dur)}
+function hurtCar(car,n){if(car)car.cond=Math.max(8,car.cond-n)}
+function ignite(id,dur){const o=G.cars[id],car=carById(id);if(!o||!car)return;Sfx.whoosh();G.shake=Math.max(G.shake,.15);
+  Crash.fume(o.mesh,"fire",dur,{burn:14/dur*1.4});car.dmg=Object.assign(car.dmg||{},{s:1});hurtCar(car,ri(8,13))}
+// a parked car along the last stretch of the lap, with nobody standing at it
+function crashTarget(m,X,L){
+  const s=X>0?1:-1,home=m.position.x,L2=Object.values(G.cars).filter(o=>{const q=W.slotPos(o.slot),p=o.mesh.position;
+    return o.mesh!==m&&q.lane===L&&!onDrive(o.mesh)&&s*(p.x+X)>9&&s*(home-p.x)>4.5&&Math.hypot(G.px-p.x,G.pz-p.z)>4.5&&!G.cust.some(c=>c.slot===o.slot&&["enter","browse","greet"].includes(c.state))});
+  if(!L2.length)return null;const o=pick(L2);return{x:o.mesh.position.x,z:o.mesh.position.z,m:o.mesh}}
+function touching(m,t){const u=m.userData,v=t.userData,p=t.worldToLocal(m.localToWorld(V3(0,0,(u.len||4.6)/2)));return Math.abs(p.x)<(v.W||1.8)/2+.22&&Math.abs(p.z)<(v.len||4.6)/2+.22}
+const CRASH_LINES=[(u,n,a,b)=>`${u} drove the ${a} straight into the ${b}. ${n}: "So that's the airbag light."`,(u,n,a,b)=>`The ${a} met the ${b}. Neither was insured. ${n} is already saying "it buffs out."`,(u,n,a,b)=>`${u} mixed up the gas and the brake. The ${b} is now shorter.`,(u,n,a,b)=>`${u} parked the ${a} inside the ${b}. ${n}: "Technically that's a test of the crumple zone."`];
+function crashNow(c){
+  const d=c.td,t=d.aim.m,m=d.m,u=c.u,n=c.sp.def.name,f=V3(Math.sin(m.rotation.y),0,Math.cos(m.rotation.y)),hit=m.localToWorld(V3(0,.6,(m.userData.len||4.6)/2)),car=carOf(c),tc=carById(idOf(t));
+  const wreck=(mesh,cc,r)=>{hurtCar(cc,ri(6,11));Crash.dent(cc,mesh,hit,r)};
+  d.fired=true;d.phys=true;d.aim=null;d.limp=true;Sfx.crash();G.shake=Math.hypot(G.px-hit.x,G.pz-hit.z)<18?.5:.2;popup("💥",hit,"#ff8a8a",true);
+  wreck(m,car,1.15);wreck(t,tc,1.05);Crash.burst("spark",hit,34);Crash.burst("glass",hit.clone().setY(.9),30);Crash.burst("dust",hit.clone().setY(.2),14);
+  const others=Object.values(G.cars).filter(o=>o.mesh!==m&&!onDrive(o.mesh)&&Math.hypot(o.mesh.position.x-hit.x,o.mesh.position.z-hit.z)<9.5).map(o=>({mesh:o.mesh,data:o}));
+  const ok=Crash.crash({mesh:m,v:f.clone().multiplyScalar(Math.max(9,d.speed)),w:V3(0,rnd(-.7,.7),0),others,
+    onHit:mesh=>{if(mesh===t)return;Sfx.thud();const q=carById(idOf(mesh));hurtCar(q,3);Crash.burst("spark",mesh.position.clone().setY(.6),6)},
+    done:()=>{d.phys=false;d.pause=1.6}});
+  if(!ok){d.phys=false;d.pause=1.6}
+  if(!Crash.bumperOff(m,f.clone().multiplyScalar(-2.5).add(V3(rnd(-3,3),4.2,0))))Crash.hubcap(m,f.clone().negate());
+  Crash.bumperOff(t,f.clone().multiplyScalar(3).add(V3(rnd(-3,3),3.4,0)));Crash.hubcap(t,V3(f.z*(Math.random()<.5?-1:1),0,f.x));
+  Crash.fume(m,"steam",5);const guilty=Math.random()<.45;c.tdBonus=guilty?.22:-.2;c.hurt={kind:"crash",guilty};
+  say3("💥 "+pick(CRASH_LINES)(u.name,n,car?car.model:"car",tc?tc.model:"other car"),"#ff9a5a");lotCam(m,"CRASH. NOBODY SAW ANYTHING.",8);if(window.ach)ach("crash");
+  setTimeout(()=>{if(m.parent&&Crash.state(m)!=="fire")Crash.fume(m,"smoke",26)},4200);
+  if(tc)G.cust.forEach(x=>{if(x!==c&&x.u.car==tc.id&&x.mesh&&x.state!=="talk")x.mesh.userData.mood="shocked"});
+}
+// Something on the lot starts cooking on its own, once a day. Miguel can put it out (E) before the hood burns through.
+function lotFire(){
+  const L2=G.cust.filter(c=>c.mesh&&["browse","greet","working","stuck"].includes(c.state)&&G.cars[c.u.car]&&!onDrive(G.cars[c.u.car].mesh));if(!L2.length)return false;
+  const c=pick(L2),car=carOf(c),m=G.cars[c.u.car].mesh;G.junked=true;c.hurt={kind:"fire"};Sfx.whoosh();c.mesh.userData.mood="shocked";
+  Crash.fume(m,"fire",30,{burn:.55,out:()=>{hurtCar(car,14);car.dmg=Object.assign(car.dmg||{},{s:1});say3(`The ${car.model} burned itself out. It's "matte black" now.`,"#fd8")}});
+  say3(`🔥 The ${label(car)} ${c.u.name} is looking at just caught fire. By itself. Parked.`,"#ff9a5a");lotCam(m,"PARKED CAR. ON FIRE.",8);return true}
+function douse(m){const car=carById(idOf(m));Crash.douse(m);popup("🧯",m.position,"#cfe8ff");if(car&&m.userData.wear){const s=+m.userData.wear.z.toFixed(2);if(s>.05)car.dmg=Object.assign(car.dmg||{},{s})}
+  say3(pick(["You put it out with the office coffee. Finally, a use for it.","Out. The extinguisher expired in 1998. So did the car.","Fire's out. You looked very cool. Nobody saw."]),"#8dffa8")}
+// Mid-pitch: the customer's car gives up while Miguel is selling it. js/talk.js decides how well he talks his way out.
+function stepJunk(dt){
+  const t=G.talk;if(!t||!T||!T.inWorld||T.uid!==t.c.u.id){return}
+  if(t.junk===undefined){G.talks++;const car=carOf(t.c),o=car&&G.cars[car.id];const p=car?.17+(car.cond<45?.16:car.cond<65?.07:0):0;
+    t.junk=t.c.hurt||!o||onDrive(o.mesh)||G.breakdowns>=2?null:S.day===1&&G.talks===2||G.forceJunk||Math.random()<p?rnd(13,26):null}
+  if(t.junk==null)return;t.junk-=dt;if(t.junk>0)return;
+  if(T.over||T.agreed||T.wife){t.junk=null;return}
+  if(T.busy||T.ptt||T.typing||T.transcribing||T.queueNext||t.c.mesh.userData.talkLeft>0)return;   // never talk over anyone
+  t.junk=null;G.breakdowns++;const car=carOf(t.c),o=G.cars[car.id];if(!o)return;const kind=G.forceJunk||pick(["fire","fire","smoke","smoke","steam"]);G.forceJunk=null;
+  if(kind==="fire")ignite(car.id,34);else{Crash.fume(o.mesh,kind,30);Sfx.hiss();hurtCar(car,kind==="smoke"?6:3)}
+  lotCam(o.mesh,`${label(car).toUpperCase()} · ${{fire:"ON FIRE",smoke:"SMOKING",steam:"BOILING OVER"}[kind]}`,11);junkHappens(kind)
+}
 function stepTestDrive(c,dt){
   const d=c.td;if(!d)return;const m=d.m;
   if(!G.cars[c.u.car]||G.drives.some(x=>x.m===m)){   // someone else bought this car mid-drive: hop out where they are
-    c.td=null;c.tdDone=true;c.mesh.visible=c.sp.mesh.visible=true;c.mesh.position.x+=1;c.sp.mesh.position.x-=1;
+    Crash.drop(m);c.td=null;c.tdDone=true;c.mesh.visible=c.sp.mesh.visible=true;c.mesh.position.x+=1;c.sp.mesh.position.x-=1;
     say3(`${c.u.name}'s test drive car just got sold out from under them. ${c.sp.def.name}: "Happens."`,"#fd8");
     c.state="todesk";c.speed=1.5;c.path=routeToDesk(c);c.sp.state="todesk";c.sp.speed=1.8;c.sp.path=routeSalesToDesk(c.sp);return}
-  if(d.spin>0){d.spin-=dt;m.rotation.y+=dt*9;c.mesh.position.copy(m.position);c.sp.mesh.position.copy(m.position);return}
+  if(d.phys){c.mesh.position.copy(m.position);c.sp.mesh.position.copy(m.position);return}   // the physics has the wheel
+  if(d.pause>0){d.pause-=dt;if(d.pause<=0){const L=laneZ(d.home.z);d.back=true;d.pts=[P(m.position.x,L),P(d.home.x,L),P(d.home.x,d.home.z)]}return}
+  if(d.spin>0){d.spin-=dt;Math.random()<dt*22&&Crash.burst("light",m.localToWorld(V3(rnd(-.7,.7),.15,-1.4)),1);m.rotation.y+=dt*9;c.mesh.position.copy(m.position);c.sp.mesh.position.copy(m.position);return}
   if(d.wait>0){d.wait-=dt;if(d.wait<=0){m.visible=true;say3(`${c.u.name} and ${c.sp.def.name} are back. ${c.tdBonus>0?"Both grinning.":"Neither will talk about it."}`,"#9cf")}return}
   const p=d.pts[0];
   if(!p){   // parked: back where it was, and back inside to talk numbers
-    m.position.set(d.home.x,0,d.home.z);m.rotation.y=d.home.rot;c.td=null;c.tdDone=true;
+    m.position.set(d.home.x,0,d.home.z);m.rotation.set(0,d.home.rot,0);c.td=null;c.tdDone=true;
     const sp=c.sp,st=W.slotPos(G.cars[c.u.car]?G.cars[c.u.car].slot:0);
     c.mesh.position.set(d.home.x-1,0,st.stand);sp.mesh.position.set(d.home.x+1,0,st.stand);c.mesh.visible=sp.mesh.visible=true;
     c.mesh.userData.mood=c.tdBonus>0?"happy":"worried";
     c.state="todesk";c.speed=1.5;c.path=routeToDesk(c);sp.state="todesk";sp.speed=1.8;sp.path=routeSalesToDesk(sp);return}
   const fast=d.ev==="joyride"&&d.leg>=3&&d.leg<=4;
-  d.speed=Math.min(fast?12:6.5,d.speed+dt*(fast?6:3));
-  if(d.pts.length<=1)d.speed=Math.min(d.speed,2.5);   // ease into the parking spot
+  d.speed=Math.min(fast?12:d.aim&&d.pts.length<=2?9.5:d.limp?2.6:6.5,d.speed+dt*(fast||d.aim&&d.pts.length<=2?6:3));
+  if(d.aim&&d.pts.length<=1&&(touching(m,d.aim.m)||Math.hypot(d.aim.x-m.position.x,d.aim.z-m.position.z)<3)){crashNow(c);return}
+  if(d.pts.length<=1&&!d.aim)d.speed=Math.min(d.speed,2.5);   // ease into the parking spot
   const dx=p.x-m.position.x,dz=p.z-m.position.z,dist=Math.hypot(dx,dz),st=d.speed*dt;
-  if(dist<=st){m.position.x=p.x;m.position.z=p.z;d.pts.shift();d.leg++;
-    if(!d.fired&&d.leg===(d.ev==="joyride"?4:3))tdEvent(c);
+  if(dist<=st){m.position.x=p.x;m.position.z=p.z;d.pts.shift();d.leg++;d.back=false;
+    if(!d.fired&&!d.aim&&d.leg===(d.ev==="joyride"?4:3))tdEvent(c);
     if(d.ev==="joyride"&&d.leg===4){m.visible=false;d.wait=rnd(6,9)}}
   else{m.position.x+=dx/dist*st;m.position.z+=dz/dist*st}
-  if(dist>.05&&d.pts.length>1){let a=Math.atan2(dx,dz)-m.rotation.y;a=Math.atan2(Math.sin(a),Math.cos(a));m.rotation.y+=a*Math.min(1,dt*6)}
+  if(dist>.05&&!d.back&&(d.pts.length>1||d.aim)){let a=Math.atan2(dx,dz)-m.rotation.y;a=Math.atan2(Math.sin(a),Math.cos(a));m.rotation.y+=a*Math.min(1,dt*(d.limp?1.8:d.aim&&d.pts.length<2?9:6))}
   if(!d.fired&&d.ev==="wiggle"&&Math.hypot(m.position.x-23,m.position.z-23)<6)tdEvent(c);
   c.mesh.position.copy(m.position);c.sp.mesh.position.copy(m.position);   // they're in the car
 }
@@ -427,7 +488,7 @@ function sim(dt){
   // only as many customers as the crew can greet, plus one, so nobody stands around ignored
   const onLot=G.cust.filter(c=>c.mesh&&!["gone","wait","delivery","leave","pass"].includes(c.state)).length;
   G.cust.forEach(c=>{if(c.state==="wait"&&G.t>=c.arrive){if(!c.bus&&onLot>=Math.max(2,G.sales.length+1))c.arrive=G.t+3+Math.random()*4;else spawn(c)}});
-  stepBob(dt);stepBanter(dt);stepWiggle();stepDrives(dt);stepMinis(dt);stepEvents(dt);stepDayOff();stepKids(dt);
+  stepBob(dt);stepBanter(dt);stepWiggle();stepDrives(dt);stepMinis(dt);stepEvents(dt);stepDayOff();stepKids(dt);stepJunk(dt);
   G.cust.forEach(c=>{
     if(!c.mesh||c.state==="gone"||c.state==="talk")return;
     const arrived=stepNpc(c,dt,["working","stuck","greet"].includes(c.state));
@@ -655,8 +716,9 @@ function stepEvents(dt){
     const opts=[];if(!G.dale)opts.push("dale");if(!G.lawyer&&!G.lawyered&&S.day>1&&G.t<SHIFT_SECONDS-90)opts.push("lawyer");if(!G.rain&&!G.rainedToday&&Math.random()<.35)opts.push("rain");
     if(wk>=2){if(!G.owner&&!G.inspected&&G.t<SHIFT_SECONDS-70)opts.push("inspect","inspect");if(!G.hailed&&!G.rain&&Math.random()<.3)opts.push("hail")}
     if(wk>=3&&!G.bussed&&G.t<SHIFT_SECONDS-120)opts.push("bus");
+    if(!G.junked&&S.day>1&&Math.random()<.7)opts.push("lotfire");
     const e=G.forceEv&&opts.includes(G.forceEv)?G.forceEv:opts.length?pick(opts):null;G.forceEv=null;if(!e)return;
-    if(e==="dale")startDale();if(e==="lawyer")startLawyer();if(e==="rain")startRain();if(e==="inspect")startInspection();if(e==="hail")startHail();if(e==="bus")startBus()}
+    if(e==="dale")startDale();if(e==="lawyer")startLawyer();if(e==="rain")startRain();if(e==="inspect")startInspection();if(e==="hail")startHail();if(e==="bus")startBus();if(e==="lotfire")lotFire()}
   stepDale(dt);stepLawyer(dt);stepRain(dt);stepLotWalk(dt);
 }
 // Dale: wanders up to customers and asks for change; they get less patient and less willing. E: give him $5 to go away.
@@ -1076,6 +1138,7 @@ function recepChat(){
 }
 function nearest(){
   if(G.phase==="date")return dateNearest();
+  if(!G.talk){const o=Object.values(G.cars).find(o=>Crash.burning(o.mesh)&&!onDrive(o.mesh)&&Math.hypot(G.px-o.mesh.position.x,G.pz-o.mesh.position.z)<4.2);if(o)return{label:"[E] Put out the fire",act:()=>douse(o.mesh)}}
   { const k=(G.kids||[]).find(k=>!k.c.kidsCalm&&k.mesh.visible&&Math.hypot(G.px-k.mesh.position.x,G.pz-k.mesh.position.z)<(G.talk&&G.talk.c===k.c?4:2.3));
     if(k)return{label:`[E] Send ${k.c.u.name}'s kids to Tiffany for lollipops`,act:()=>kidsToTiffany(k.c)} }
   if(!G.talk&&G.dale&&G.dale.state!=="leave"&&Math.hypot(G.px-G.dale.mesh.position.x,G.pz-G.dale.mesh.position.z)<2.2)return{label:"[E] Give Dale $5 to go away",act:()=>daleLeave(true)};
@@ -1110,10 +1173,12 @@ function takeover(c){
     speakLine(crew.text,n.length*13+sp.def.id,v[0],v[1],false,sp.def.quirk==="spanish"?"es":"en",CREW_KVOICE[n]||"am_eric")}
   // Openers are small talk, not numbers: the customer warms up (or doesn't) depending on how Miguel plays it.
   const car2=label(car);
-  openTalk(u.id,{patFrac:frac,inWorld:true,crew,intro:c.did&&c.did.say?`${pick(["Hey, you must be the manager.","Oh good, the boss.","Hi. You're in charge, right?"])} ${c.did.say}`
+  openTalk(u.id,{patFrac:frac,inWorld:true,crew,intro:c.hurt&&!c.hurt.told?`${pick(["You're the manager?","Oh good, the boss.","Are you in charge here?"])} ${pick(INC_PAST[c.hurt.kind])}`
+    :c.did&&c.did.say?`${pick(["Hey, you must be the manager.","Oh good, the boss.","Hi. You're in charge, right?"])} ${c.did.say}`
     :sp&&sp.def.quirk==="spanish"?`${pick(["Your guy only speaks Spanish. I think he offered me a car? Or a sandwich?","Dude, I took French in school. I have no idea what that man said for twenty minutes.","He kept smiling and saying 'sí'. Did I already buy something?"])} ${posterGag()}`
     :sp?`${pick(["Hey, you must be the manager.","Oh, the boss is here.","Hi. Are you the guy in charge?"])} ${posterGag()} ${sp.def.name} and I have been going back and forth on this ${car2}.`
     :`${pick(["Hi there.","Hey.","Oh, hello."])} ${Math.random()<.6?posterGag()+" ":""}I'm just looking at this ${car2}.`});
+  if(T&&c.hurt&&!c.hurt.told){c.hurt.told=true;junkHappens(c.hurt.kind,c.hurt)}
   // whatever the salesperson did before you got here is now your problem (or your head start)
   if(T&&sp&&c.did){const d=c.did,n=sp.def.name;
     if(d.early)T.mess={cls:"good",icon:"⚡",who:"You got here early",note:`${n} hadn't said anything stupid yet`};
@@ -1127,6 +1192,7 @@ function talkClosed(){
   if(seat&&!over){c.mesh.position.x=seat.x;c.mesh.position.z=seat.z;c.mesh.rotation.y=Math.PI;c.mesh.userData.sit=true}   // you left: they sit back down
   if(over&&/^Bought/.test(u.msg)){
     G.stats.mgr++;G.stats.mgrGross+=u.gross||0;recepCheer(true);tally("sold","Miguel (you)");
+    {const o=G.cars[u.car];if(o&&Crash.burning(o.mesh)&&window.ach)ach("hot")}
     claimCar(c);
     if(c.sp){crewLearn(c.sp);crewReact(c.sp,"wow",2600)}
     say3(`You closed ${u.name}${t.wasStuck?" (saved the deal)":""}.`,"#9f9");popup("+"+$f(u.gross||0),c.mesh.position,"#ffd24a",true);G.shake=.18;
@@ -1548,6 +1614,8 @@ function boot(){
   { const go=()=>HumanKit.prefetch(S?S.crew.map(c=>c.name):["Juanny","Andres","Vanessa"],W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true}); }
   prefetchCast(["grandma","mom","hungry"]);
   // Miguel himself: his photo for a face, and a head to match his ego
+  W.clock=()=>{const m=OPEN_MIN+Math.min(1,G.t/SHIFT_SECONDS)*(CLOSE_MIN-OPEN_MIN),h=Math.floor(m/60);return `${h>12?h-12:h}:${String(Math.floor(m%60)).padStart(2,"0")} ${h>=12?"PM":"AM"}`};
+  Crash.init(W);
   G.miguel=W.person(W.MIGUEL_LOOK());
   W.scene.add(G.miguel);
   { const go=()=>HumanKit.attach(G.miguel,"Miguel",W.carEnv);if(window.HumanKit)go();else addEventListener("humankit-ready",go,{once:true}); }
@@ -1566,5 +1634,5 @@ function gun(){
   G.gunEnd=performance.now()+3200;G.shake=.25;Sfx.click();if(S.tiff)tiffAff(-1,true);
   if(G.talk&&G.talk.c.mesh)G.talk.c.mesh.userData.handsUp=4;
 }
-window.G3={spawnCrew,crewMoment,pepTalk,crewSay,BANTER,gun,cry,makeCustomerMesh,ev:{startDale,startLawyer,startRain,sendTiffany,daleLeave,lawyerTalk,lawyer,answerDayOff,motive,offToday,stall,kidsToTiffany},speaking:(s,mood)=>{if(G.talk&&G.talk.c.mesh){const u=G.talk.c.mesh.userData;u.talkLeft=s;if(mood)u.mood=mood}},fx,popup,on:()=>G.phase==="open"&&!G.ended,elapse,waiting,talkClosed,step,sim,draw,hud,takeover,endShift,startShift,state:G,world:()=>W,tier,syncCars,enterPrep};
+window.G3={spawnCrew,crewMoment,pepTalk,crewSay,BANTER,gun,cry,makeCustomerMesh,ev:{lotFire,startTestDrive,ignite,douse,startDale,startLawyer,startRain,sendTiffany,daleLeave,lawyerTalk,lawyer,answerDayOff,motive,offToday,stall,kidsToTiffany},speaking:(s,mood)=>{if(G.talk&&G.talk.c.mesh){const u=G.talk.c.mesh.userData;u.talkLeft=s;if(mood)u.mood=mood}},fx,popup,on:()=>G.phase==="open"&&!G.ended,elapse,waiting,talkClosed,step,sim,draw,hud,takeover,endShift,startShift,state:G,world:()=>W,tier,syncCars,enterPrep};
 })();

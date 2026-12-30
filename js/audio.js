@@ -40,6 +40,11 @@ A.cash=()=>{tone(1568,.1,"triangle",.2);tone(2093,.4,"triangle",.2,.09);noise(.0
 A.lose=()=>{tone(300,.35,"sawtooth",.1,0,-120);tone(220,.5,"sawtooth",.1,.3,-90)};
 A.win=()=>{[523,659,784,1046].forEach((f,i)=>tone(f,.35,"triangle",.2,i*.14))};
 A.click=()=>tone(520,.05,"square",.06);
+A.crash=()=>{noise(.5,.5,1900);noise(.9,.3,420,.02);tone(150,.4,"sawtooth",.16,0,-95);[820,1240,1910,2650].forEach((f,i)=>tone(f*(.9+Math.random()*.2),.22,"square",.035,.02+i*.035,-200));noise(.7,.13,7500,.12)};   // metal, then glass
+A.thud=()=>{noise(.3,.28,700);tone(120,.22,"sawtooth",.1,0,-60)};
+A.clank=()=>{[1480,2210].forEach((f,i)=>tone(f,.3,"triangle",.07,i*.02,-120));noise(.12,.12,3200)};
+A.hiss=()=>{noise(1.6,.16,6500);noise(.9,.1,3000,.1)};
+A.whoosh=()=>{noise(.7,.3,520);noise(1.4,.14,1500,.12);tone(70,.6,"sine",.2,0,-30)};
 A.step=()=>{const n=performance.now();if(n-lastStep<180)return;lastStep=n;noise(.07,.07,420)};
 A.phone=()=>{for(let i=0;i<4;i++){tone(1400,.08,"square",.05,i*.18);tone(1700,.08,"square",.05,i*.18+.09)}};
 // Outdoor ambience: no constant hum, just the odd bird and a car going by now and then.

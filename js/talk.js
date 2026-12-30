@@ -194,9 +194,56 @@ function echo(u,I){
     :[`"${x}"? Okay... not sure what that has to do with this ${car}.`,`Huh. ${x}. Cool. So, the price?`,`I'll be honest, you lost me at "${x}".`,`${x}? Is that a sales trick? My brother-in-law warned me about tricks.`,`Right, right, ${x}. My cousin says that too. Anyway. The ${car}?`]));
 }
 
+// ---------- the car dies mid-pitch ----------
+// The game calls this when the customer's car catches fire, smokes or boils over while Miguel is talking (or was just crashed).
+// Their limit drops on the spot. A good excuse wins it back and then some; which excuse works depends on who's asking.
+const INC_NOW={fire:c=>`the ${c.model} the customer is buying is on fire outside the window`,smoke:c=>`thick smoke is pouring out of the ${c.model} the customer is buying`,steam:c=>`the ${c.model} the customer is buying is boiling over and spraying steam`,crash:c=>`the ${c.model} was just crashed into another car on the customer's own test drive`};
+const INC={fire:{icon:"🔥",n:"The car is on fire",cut:.13},smoke:{icon:"💨",n:"The car is smoking",cut:.09},steam:{icon:"♨️",n:"The car is boiling over",cut:.05},crash:{icon:"💥",n:"The test drive ended in another car",cut:.08}};
+const INC_HI={
+  fire:["Um. Is that... MY car? The one that's ON FIRE?","Hey. HEY. The car is on fire. The car I'm buying. Is on fire.","Not to interrupt, but there are flames coming out of it. Flames."],
+  smoke:["Why is it smoking? Nobody's even IN it.","Is that smoke? That's a lot of smoke. It's coming out of my car.","Your car just started vaping."],
+  steam:["Is it supposed to hiss like that?","It's boiling. The car is boiling. Like soup.","Why is there steam? I came here for a car, not a sauna."],
+  crash:["So. About the crash.","Okay, before we start. I drove it into another car. Are we going to talk about that?","The brakes. There weren't any. I'd like to talk about the brakes."]};
+const INC_PAST={fire:["So. The car was on fire. I saw it. We all saw it.","It smells like a campfire in there. Because there was a FIRE in there.","Quick question about the flames. From before. Why?"],crash:INC_HI.crash};
+const INC_FIT={haggler:{deal:2,fix:1,feature:1,deny:0,blame:1,own:1},researcher:{fix:2,deal:1,feature:0,deny:0,blame:0,own:1},fan:{feature:2,own:2,deny:1,fix:1,deal:1,blame:1},
+  budget:{fix:2,deal:2,feature:1,blame:1,deny:0,own:0},tirekicker:{feature:2,blame:2,deny:1,fix:1,deal:1,own:0},rusher:{deny:2,deal:2,fix:1,feature:1,blame:1,own:1}};
+const INC_SAY={
+  2:{fix:["You'll fix it? In writing? Okay. That's more than the last place offered.","Honesty. At a car lot. I don't know what to do with my face. Okay, I trust you."],deal:["Now you're talking. For the right price it can be a LITTLE on fire.","Money off? Suddenly I can't smell the smoke."],
+    feature:["...That's the greatest thing anyone has ever said to me. I want it more now.","A feature. Ha! You know what? My brother's car doesn't do that."],deny:["Fine. I didn't see anything. I've got somewhere to be.","You know what, I don't have time for it to be on fire. Keep going."],
+    blame:["Ha! Yeah, he looks like he'd do that. Okay. Go on.","I knew it. I saw that guy and I thought: that guy."],own:["Oh no. You're right. I did do that. I broke it. Oh God, I have to buy it, don't I?","...That's fair. That's really fair. I'll stop talking."]},
+  1:{fix:["Okay. But I want to SEE it fixed.","Alright. I'll believe it when it stops."],deal:["That helps. It doesn't help a lot. But it helps."],feature:["That's not a feature. ...Is it a feature? Whatever. Keep going."],deny:["I can literally see it. But okay. Moving on."],blame:["I don't care who did it. But fine."],own:["I barely touched it! Fine. FINE. It's a little bit my fault."]},
+  0:{fix:["Fix it? With what? It's FLAMES."],deal:["Take money off? For WHAT? It's not even a car anymore."],feature:["A feature. I looked this car up. That is not on the website.","Do I look like I was born yesterday?"],deny:["I'm looking right at it. RIGHT at it. Don't do that.","Sir. I have eyes."],
+    blame:["You're the manager. It's YOUR guy.","So it's nobody's fault. Great. Very reassuring."],own:["ME?! I was sitting right here!","My fault? MY fault?!"]}};
+const INC_TIP={fire:["fix","feature","deny"],smoke:["feature","fix","blame"],steam:["deny","feature","fix"],crash:["own","fix","feature"]};
+const INC_LINE={fix:{fire:"I'll have my guy put it out and fix it for free.",smoke:"Sorry about that. We'll fix it, on the house.",steam:"That's a ten dollar hose. I'll fix it for free.",crash:"I'm sorry. We'll put on a new bumper, on me."},
+  feature:{fire:"That's the heated seats warming up.",smoke:"That's a feature. It comes with a smoke machine.",steam:"It's self-cleaning. Steam clean, no extra charge.",crash:"See that? The crumple zone works great."},
+  deny:{fire:"What fire? Look at me. Look over here.",smoke:"That's just fog. Happens all the time.",steam:"Relax, that's normal. They all do that.",crash:"That'll buff out. Don't worry about it."},
+  blame:{fire:"That's Frenchy's fault. He smokes in the cars.",smoke:"Frenchy did that. He's already fired.",steam:"Frenchy put soup in the radiator.",crash:"That was Dale. Dale was standing there."},own:{crash:"You break it, you buy it.",fire:"You touched it last. You break it, you buy it.",smoke:"You break it, you buy it.",steam:"You break it, you buy it."}};
+const pickNew=(k,l)=>{const s=T.incSaid||(T.incSaid=new Set()),f=l.filter(x=>!s.has(x)),v=pick(f.length?f:l);s.add(v);return v};
+function junkHappens(kind,h){
+  if(!T||T.over||T.inc)return;const u=S.cust.find(x=>x.id==T.uid),I=INC[kind];if(!u||!I)return;
+  const old=u.reserve;bump(u,-I.cut);T.counter=T.counter?Math.min(T.counter,u.reserve):0;T.inc={kind,old,guilty:!!(h&&h.guilty),tries:0,done:false,past:!!h,turn:-1,at:h?-1:T.lines.length};T.sugKey=null;T.forceMood="shocked";
+  if(h)renderTalk();else{T.buf=[];say(pick(INC_HI[kind]));flush()}   // if it happened before he got here, they already opened with it
+}
+function cover(u,I){   // true: that was the whole answer
+  const X=T.inc,k=INC[X.kind],how=I.type==="cover"?I.how:null;X.turn=T.lines.length;
+  if(!how){   // he's pretending it isn't happening
+    if(["release","finalize","addon"].includes(I.type))return false;
+    if(++X.tries>=2){X.done=true;return false}
+    say(X.kind==="crash"?"We're just not going to discuss the crash. Okay.":pick(["Are we ignoring that? Okay. We're ignoring that.",`${k.n}. I'm just going to keep saying it. ${k.n}.`]));return false}
+  let r=(INC_FIT[u.type]||INC_FIT.haggler)[how];if(how==="own")r=X.kind==="crash"?X.guilty?2:Math.min(r,1):0;
+  if(how==="deal"&&X.kind==="fire"&&u.type==="researcher")r=1;
+  if(r===2){X.done=true;u.reserve=Math.round(Math.max(u.reserve,Math.min(X.old*1.05,marketValue(T.car)*1.8))/50)*50;T.warm++;T.pat=Math.min(T.maxPat,T.pat+1);T.event="good";T.forceMood="happy";if(how==="feature"&&window.ach)ach("feature");
+    T.mess={cls:"good",icon:"🧯",who:"Talked your way out",note:{fix:"Honesty worked. Weird.",deal:"Everything has a price.",feature:"They think it's a feature.",deny:"They have decided not to see it.",blame:"Somebody else's problem.",own:"They think it's their fault."}[how]}}
+  else if(r===1){X.done=true;u.reserve=Math.round(Math.max(u.reserve,X.old*.96)/50)*50;T.forceMood="worried"}
+  else{X.tries++;T.event="lie";T.forceMood="angry";if(X.tries>=2)X.done=true;if(tire(u,1,`${pick(INC_SAY[0][how])} I'm out.`))return true}
+  T.sugKey=null;say(pickNew(how,INC_SAY[r][how]));return true}
+
 function runIntent(u,I){
   const c=T.car,f=u.type==="researcher"?.5:1;
   if(T.wife)return wifeTalk(u,I);
+  if(I.type==="cover"&&!(T.inc&&!T.inc.done&&!T.agreed))return;
+  if(T.inc&&!T.inc.done&&!T.agreed&&(I.type==="cover"||T.inc.turn!==T.lines.length&&T.inc.at<T.lines.length-1)&&cover(u,I)||I.type==="cover"||T.over)return;
   if(I.type==="release")return release(u);
   if(I.type==="addon")return I.which==="finance"?finance(u):pitch(u,I.which);
   if(I.type==="finalize"){if(T.agreed)return finalize(u);return say("Let's settle on the price first.")}
@@ -428,6 +475,7 @@ function renderTalk(){
 function doubt(u){
   if(T.over)return null;
   if(T.wife)return {icon:"📞",col:"purple",cls:"d-wife",title:`On the phone with their ${caller(u).who}`,why:"The deal is on hold until they're convinced.",tip:"Charm them: small talk, pitch the car, or cry."};
+  if(T.inc&&!T.inc.done&&!T.agreed){const k=INC[T.inc.kind];return {icon:k.icon,col:"red",cls:"d-walk",title:T.inc.past&&T.inc.kind==="fire"?"The car caught fire!":k.n+"!",why:"What they'll pay just dropped.",tip:"Talk your way out of it: fix it, own it, or call it a feature."}}
   if(!T.agreed&&T.pat<=1)return {icon:"⏳",col:"red",cls:"d-walk",title:"About to walk!",why:"They're out of patience.",tip:"Close now: meet them, split the difference, or let them go."};
   if(T.event==="lie")return {icon:"😠",col:"red",cls:"d-trust",title:"Doesn't trust you",why:"You claimed a feature this car doesn't have.",tip:"Only sell what's really there. Build rapport back."};
   if(T.event==="justify")return {icon:"🤔",col:"",cls:"d-price",title:"In doubt about the price",why:"They don't see why it's worth that much.",tip:"Sell the sizzle: pitch the car's features."};
@@ -477,7 +525,8 @@ const WARM_SAY=["How's your day going so far?","Nice to meet you. What do you do
 function suggest(u){
   const key=T.lines.length+"|"+T.busy;if(T.sugKey===key)return T.sug;
   const c=T.car,out=[],r50=n=>Math.round(n/50)*50,$n=n=>"$"+n.toLocaleString();
-  if(T.wife){out.push("You two sound like a lovely couple.","It's a great car, I promise. How's the family?","Tell them I said hi, and congratulations.")}
+  if(T.inc&&!T.inc.done&&!T.agreed&&!T.wife)INC_TIP[T.inc.kind].forEach(h=>out.push(INC_LINE[h][T.inc.kind]));
+  else if(T.wife){out.push("You two sound like a lovely couple.","It's a great car, I promise. How's the family?","Tell them I said hi, and congratulations.")}
   else{
     const feat=(c.feats||[]).filter(k=>!T.pitched[k]).sort((a,b)=>(FEATS[b].hot===u.hot)-(FEATS[a].hot===u.hot))[0];
     if(T.counter&&T.counter<c.cost&&T.rounds>=2)out.push("I think we're too far apart. Have a nice day.");

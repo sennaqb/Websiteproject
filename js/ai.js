@@ -171,14 +171,14 @@ const INTENTS=`{"type":"offer","price":N}  the manager names a price they would 
 {"type":"greet"}  hello
 {"type":"chat","reply":"..."}  anything else. reply is the customer's short in-character answer with no prices and no agreement to buy
 {"type":"unclear"}`;
-const OK=new Set(["sizzle","needs","hot","offer","middle","accept","refuse","rapport","pitch_miles","pitch_cond","urgency","ask","addon","finalize","release","greet","chat","unclear"]);
+const OK=new Set(["cover","sizzle","needs","hot","offer","middle","accept","refuse","rapport","pitch_miles","pitch_cond","urgency","ask","addon","finalize","release","greet","chat","unclear"]);
 
 AI.classify=function({T,u,said}){
   const c=T.car;
   const prompt=`You parse speech for a car-lot negotiation game. A used-car manager just spoke to a customer. Classify what the MANAGER said into 1 to 3 intents, in the order said.
 Car: ${label(c)}, ${c.miles} miles, condition ${c.cond}%. The manager's asking price is $${c.price}. Customer's latest counter: ${T.counter?"$"+T.counter:"none yet"}. Price already agreed: ${T.agreed?"$"+T.agreed:"no"}.
 Intent objects:
-${INTENTS}
+${INTENTS}${T.inc&&!T.inc.done?`\n{"type":"cover","how":"fix"|"feature"|"deny"|"blame"|"own"|"deal"}  RIGHT NOW ${INC_NOW[T.inc.kind](c)}, and the manager is explaining it away: fix = honest, will fix it or apologizes; feature = claims it's a feature or jokes; deny = says it's nothing or normal; blame = blames somebody else; own = says the customer did it (you break it, you buy it); deal = offers money off`:""}
 For a chat reply, the customer's personality: ${persona(u).who}.${unhinged()?" Voice: "+UNHINGED:""}
 Manager said: ${JSON.stringify(said)}
 Reply with JSON only, like {"intents":[...]}.`;
@@ -192,6 +192,7 @@ Reply with JSON only, like {"intents":[...]}.`;
       if(I.type==="offer"){const p=Math.round(+I.price);if(!(p>=100&&p<=99999))continue;out.push({type:"offer",price:p})}
       else if(I.type==="ask"){if(["miles","year","condition"].includes(I.topic))out.push({type:"ask",topic:I.topic})}
       else if(I.type==="sizzle"){const w=(Array.isArray(I.which)?I.which:[I.which]).filter(k=>FEATS[k]);if(w.length)out.push({type:"sizzle",which:w.slice(0,4)})}
+      else if(I.type==="cover"){if(T.inc&&!T.inc.done&&["fix","feature","deny","blame","own","deal"].includes(I.how))out.push({type:"cover",how:I.how})}
       else if(I.type==="hot"){if(["safety","mpg","looks","reliable","space","deal"].includes(I.which))out.push({type:"hot",which:I.which})}
       else if(I.type==="addon"){if(["warranty","gap","acc","finance"].includes(I.which))out.push({type:"addon",which:I.which})}
       else if(I.type==="chat"){
@@ -208,7 +209,7 @@ Reply with JSON only, like {"intents":[...]}.`;
 AI.voice=function({u,T,text,said}){
   const ty=TYPES[u.type],c=T.car;
   const pe=persona(u);
-  const prompt=`You are ${u.name}, ${ty.who}. Personality: ${pe.who}. You are at a run-down used car lot, talking to the manager, Miguel, about a ${label(c)} (${c.miles} miles, ${c.note}). You came in ${u.need}. It is day ${S.day}; Miguel's face is on ${S.day*12} employee-of-the-month posters around the lot.${T.wife?" Your wife is on the phone and you are relaying what she says.":""}
+  const prompt=`You are ${u.name}, ${ty.who}. Personality: ${pe.who}. You are at a run-down used car lot, talking to the manager, Miguel, about a ${label(c)} (${c.miles} miles, ${c.note}). You came in ${u.need}. It is day ${S.day}; Miguel's face is on ${S.day*12} employee-of-the-month posters around the lot.${T.wife?" Your wife is on the phone and you are relaying what she says.":""}${T.inc&&!T.inc.done?` ${T.inc.past?"A few minutes ago":"Right now"} ${INC_NOW[T.inc.kind](c)}.`:""}
 Rewrite your reply below as natural spoken dialogue, one or two short sentences, in your own voice.${unhinged()?"\n"+UNHINGED:""}
 Rules: keep every dollar amount exactly as written. Keep the meaning and the decision exactly the same. Never reveal a maximum price. No quotation marks, no stage directions.
 The manager just said: ${JSON.stringify(said||"")}

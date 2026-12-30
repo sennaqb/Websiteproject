@@ -19,6 +19,9 @@ const LIST=[
   ["lawyer","⚖️","Loose Cannon","Fight the lawsuit and win."],
   ["pep","🔥","Motivational Speaker","Give the whole crew a pep talk on the same day."],
   ["dale","🥫","Don't Buy the Buick","Give Dale five bucks."],
+  ["crash","💥","That'll Buff Out","A test drive ends inside another car."],
+  ["hot","🧯","Hot Deal","Sell a car while it's on fire."],
+  ["feature","🔥","It's a Feature","Talk a customer out of worrying about the smoke."],
   ["inspect","📋","Teacher's Pet","Get an A on Bob's surprise inspection."]];
 let D={u:{},n:{}};
 try{D=Object.assign(D,JSON.parse(localStorage.getItem("bobsAch")||"{}"))}catch(e){}

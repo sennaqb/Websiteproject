@@ -52,9 +52,18 @@ function parsePrice(s,ctx){
 }
 const Q_START=/^(so |and |ok(ay)? |well |hey |um |uh )*(what|why|how|who|where|when|do|does|did|is|are|can|could|would|will|have|has|had|any)\b/;
 // What Miguel said, as one to three intents in a sensible order. ctx is the engine's T.
+// Talking your way out of a car that's on fire (or parked in another car). how: what kind of excuse it was.
+const COVER=[["own",/you (just )?(broke?|break|crash(ed)?|hit|wreck(ed)?)|bought it|buy it|your fault|you were driving|your insurance|you did (that|this)|you drove/],
+  ["feature",/feature|heat(ed|er|ing)|warm(s|ing|ed)? ?up|remote start|(smoke|fog) machine|turbo|sport mode|horse ?power|barbecue|bbq|grill|marshmallow|hot ?dog|self[- ]?clean|hot (car|deal|ride|rod)|sauna|vap(e|ing)|incense|comes with|included|no extra charge|crumple|custom|character|ventilat|mood light|fireplace/],
+  ["fix",/\bfix|repair|extinguish|put (it|that|this) out|mechanic|new (engine|bumper|hood|radiator)|on (the house|us|me)|free of charge|(we'll|i'll|we will|i will|let me) (take care|handle|get|have)|sorry|apolog|my bad|honest|replace|body shop|refund/],
+  ["deal",/(knock|take|come|cut|bring) (it |the price |some |a (bit|little|few) )?.{0,16}(off|down)|discount|cheaper|half price|lower the price|better price|off the price/],
+  ["blame",/\b(frenchy|sam|andres|riccardo|vanessa|juanny|bob|tiffany|dale|raccoon|salesman|sales guy|intern)\b|somebody else|not my fault|wasn't me/],
+  ["deny",/what (fire|smoke|steam|crash|car|dent)|(don't|do not|didn't) (see|smell|hear)|see nothing|\bnormal\b|supposed to|they all|happens all|all the time|nothing('s)? (is )?(wrong|burning|there)|just (the )?(weather|clouds?|fog|steam|dust)|\bfog\b|not (my|our|this|that|your) (car|one)|different car|other car|ignore|look (at me|over here|away)|don't (look|worry)|relax|it's fine|that's fine|buffs? out|steam from|allerg/]];
+const coverOf=t=>(COVER.find(c=>c[1].test(t))||[])[0];
 function parseSay(s,ctx){
   const t=digits(s).replace(/[^\w\s'$%.?/-]/g," ").replace(/\s+/g," ").trim(),words=t.split(" ").length,q=/\?\s*$/.test(s)||Q_START.test(t);
   const price=parsePrice(s,ctx),out=[],has=k=>out.some(I=>I.type===k),add=I=>{out.push(I)};
+  if(ctx.inc&&!ctx.inc.done&&!ctx.wife&&!ctx.agreed){const how=price?"deal":coverOf(t);if(how)return price?[{type:"cover",how},{type:"offer",price}]:[{type:"cover",how}]}
   const needs=/what (kind|sort|type) of (car|truck|vehicle)|what (are|were) you (looking|after|hoping|shopping|driving)|what (do|did) you (need|want|use)|what('s| is) (most )?(important|the car for)|what matters|what brings you|what can i (help|do for)|(tell me|talk to me) (about|a little about) (yourself|you\b|what you)|what will you use|how will you use|what happened to your|priorit|what kind of driving|looking for (today|anything)/.test(t);
   // goodbyes. "Thanks for coming in, what are you looking for?" is a hello, not a goodbye.
   const bye=/\b(have|enjoy) (a|the rest|your) ?(nice|good|great|wonderful|blessed|rest|one)?\b.{0,12}\b(day|night|evening|one|1|weekend|afternoon)\b|\bgood ?bye\b|^bye\b|\bbye( now| bye)?$|\bgood luck\b|no hard feelings|(not|never) (going to|gonna) work|can't make (that|this|it) work|shake your hand|see you (around|later)|too far apart|get out of (here|my)|wish you (the best|luck|well)/.test(t);
@@ -100,5 +109,5 @@ function parseSay(s,ctx){
   return[{type:q?"question":"unclear",text:s}];
 }
 // Sure enough about these that the AI doesn't need to be asked what Miguel meant (it still voices the reply).
-const SURE=new Set(["offer","middle","addon","sizzle","needs","hot","release","finalize","testdrive","budget"]);
+const SURE=new Set(["cover","offer","middle","addon","sizzle","needs","hot","release","finalize","testdrive","budget"]);
 const parseSure=(ints,s)=>ints.length>0&&ints.every(I=>SURE.has(I.type))&&String(s).trim().split(/\s+/).length<=16;

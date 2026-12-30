@@ -214,7 +214,7 @@ function repair(id){
   const c=S.inv.find(c=>c.id==id);if(!c)return;
   const cost=repairCost(c);
   if(S.cash<cost)return toast("Not enough cash.");
-  S.cash-=cost;c.cost+=cost;c.cond=100;c.price=askFor(c);
+  S.cash-=cost;c.cost+=cost;c.cond=100;if(c.dmg){delete c.dmg;c.redo=1}c.price=askFor(c);
   logMsg(`Reconditioned ${label(c)} for ${$f(cost)}.`);save();
 }
 function setPrice(id,v){const c=S.inv.find(c=>c.id==id);if(!c)return;c.price=Math.max(500,Math.round(+v)||c.price);save()}
